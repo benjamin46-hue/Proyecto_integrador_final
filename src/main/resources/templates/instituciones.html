@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="es">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>UTP+ | Instituciones</title>
+  <link rel="stylesheet" th:href="@{/css/style.css}"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <style>
+    #miniMapa { height: 190px; border-radius: 8px; border: 1px solid #CBD5E1; margin-top: 8px; }
+    .mapa-status { font-size: 11px; margin-top: 6px; color: #64748B; }
+    .mapa-status.ok { color: #15803D; font-weight: 600; }
+    .mapa-acciones { display: flex; gap: 8px; margin-top: 8px; }
+    .btn-mapa {
+      flex: 1; padding: 7px 10px; border: 1px solid #CBD5E1; background: #F8FAFC;
+      border-radius: 7px; font-size: 12px; font-weight: 600; color: #334155; cursor: pointer;
+    }
+    .btn-mapa:hover { background: #F1F5F9; }
+    .btn-mapa:disabled { opacity: .6; cursor: wait; }
+    .chip-mapa-si { font-size: 11px; font-weight: 700; color: #15803D; background: #F0FDF4;
+                    border: 1px solid #BBF7D0; border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+    .chip-mapa-no { font-size: 11px; font-weight: 700; color: #92400E; background: #FFFBEB;
+                    border: 1px solid #FDE68A; border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+  </style>
+  <style>
+    .badge-activo-inst   { background: #DCFCE7; color: #166534; }
+    .badge-inactivo-inst { background: #F1F5F9; color: #475569; }
+
+    .estado-select-inst {
+      padding: 4px 8px; border: 1px solid #E2E8F0; border-radius: 6px;
+      font-size: 11px; font-weight: 700; cursor: pointer; outline: none; background: #fff;
+    }
+    .estado-select-inst.activo   { color: #15803D; background: #F0FDF4; border-color: #BBF7D0; }
+    .estado-select-inst.inactivo { color: #475569; background: #F1F5F9; border-color: #E2E8F0; }
+
+    /* Panel lateral */
+    .panel-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,.35);
+      z-index: 200; display: none; align-items: flex-start; justify-content: flex-end;
+    }
+    .panel-overlay.open { display: flex; }
+    .panel-lateral {
+      width: 420px; height: 100vh; background: #fff;
+      box-shadow: -4px 0 24px rgba(0,0,0,.12);
+      overflow-y: auto; padding: 28px 24px;
+      transform: translateX(100%); transition: transform .25s ease;
+    }
+    .panel-overlay.open .panel-lateral { transform: translateX(0); }
+    .panel-header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 22px;
+    }
+    .panel-title { font-size: 16px; font-weight: 700; color: var(--gris-oscuro,#1e293b); }
+    .btn-cerrar {
+      width: 30px; height: 30px; border: none; background: #F1F5F9;
+      border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+      color: #64748B;
+    }
+    .btn-cerrar:hover { background: #E2E8F0; }
+    .form-group { margin-bottom: 16px; }
+    .form-label { display: block; font-size: 12px; font-weight: 600; color: #475569; margin-bottom: 6px; }
+    .form-input {
+      width: 100%; padding: 9px 12px; border: 1px solid #CBD5E1;
+      border-radius: 8px; font-size: 13px; color: #1e293b; outline: none;
+      transition: border-color .15s;
+    }
+    .form-input:focus { border-color: #C8102E; }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .form-actions {
+      display: flex; gap: 10px; margin-top: 24px;
+    }
+    .inst-icon {
+      width: 34px; height: 34px; border-radius: 8px; background: #FEE2E2; color: #C8102E;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .alert-success {
+      background: #DCFCE7; color: #166534; border: 1px solid #BBF7D0;
+      border-radius: 8px; padding: 10px 14px; margin-bottom: 16px; font-size: 13px;
+    }
+    .alert-info {
+      background: #DBEAFE; color: #1E40AF; border: 1px solid #BFDBFE;
+      border-radius: 8px; padding: 10px 14px; margin-bottom: 16px; font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+
+<div th:replace="~{fragments/layout :: sidebar('instituciones')}"></div>
+
+<div class="main">
+  <div th:replace="~{fragments/layout :: topbar('Instituciones')}"></div>
+
+  <div class="page-content">
+
+    <!-- Alertas -->
+    <div class="alert-success" th:if="${param.guardado}">
+      ✓ Institución registrada correctamente.
+    </div>
+    <div class="alert-success" th:if="${param.actualizado}">
+      ✏ Institución actualizada correctamente.
+    </div>
+    <div class="alert-info" th:if="${param.eliminado}">
+      Institución eliminada.
+    </div>
+    <div class="guardado-ok" th:if="${param.error != null and param.error[0] == 'validacion'}"
+         style="display:block;margin:0 0 16px;background:#FEF2F2;border:1px solid #FCA5A5;color:#DC2626;padding:9px 14px;border-radius:8px;font-size:12px;">
+      ⚠ Faltan datos obligatorios: nombre, dirección y distrito son requeridos.
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-grid mb-24" style="grid-template-columns:repeat(3,1fr);">
+      <div class="stat-card">
+        <div class="stat-label">Total instituciones</div>
+        <div class="stat-value" th:text="${#lists.size(colegios)}">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Activas</div>
+        <div class="stat-value verde"
+             th:text="${#lists.size(colegios.?[estado.name() == 'ACTIVO'])}">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Inactivas</div>
+        <div class="stat-value amarillo"
+             th:text="${#lists.size(colegios.?[estado.name() == 'INACTIVO'])}">0</div>
+      </div>
+    </div>
+
+    <!-- Tabla instituciones -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">
+          <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round"
+              d="M3 21h18M3 10h18M3 7l9-4 9 4M4 10v11M20 10v11M8 10v11M16 10v11M12 10v11"/>
+          </svg>
+          Colegios e instituciones
+        </div>
+        <button class="btn btn-primary btn-sm" onclick="abrirPanel()">
+          <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="white" stroke-width="2.5">
+            <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+          + Nueva institución
+        </button>
+      </div>
+
+      <div class="card-body">
+        <div class="filtros-row">
+          <div class="input-wrapper">
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+            <input type="text" class="input-search" id="searchInst"
+                   placeholder="Buscar por nombre, distrito o contacto..."
+                   onkeyup="filtrarInst()"/>
+          </div>
+          <select class="select-filtro" id="filtroEstadoI" onchange="filtrarInst()">
+            <option value="">Todos los estados</option>
+            <option value="ACTIVO">Activo</option>
+            <option value="INACTIVO">Inactivo</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="tabla-wrapper">
+        <table id="tablaInst">
+          <thead>
+            <tr>
+              <th>Institución</th>
+              <th>Dirección</th>
+              <th>Distrito</th>
+              <th>Contacto</th>
+              <th>Teléfono</th>
+              <th>Mapa</th>
+              <th>Estado</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="c : ${colegios}">
+              <td>
+                <div style="display:flex;align-items:center;gap:10px;">
+                  <div class="inst-icon">
+                    <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                      <path stroke-linecap="round" stroke-linejoin="round"
+                        d="M3 21h18M3 10h18M3 7l9-4 9 4M4 10v11M20 10v11M8 10v11M16 10v11M12 10v11"/>
+                    </svg>
+                  </div>
+                  <span style="font-weight:600;" th:text="${c.nombre}">Colegio</span>
+                </div>
+              </td>
+              <td th:text="${c.direccion}">—</td>
+              <td th:text="${c.distrito}">—</td>
+              <td th:text="${c.nombreContacto}">—</td>
+              <td th:text="${c.telefono}">—</td>
+              <td>
+                <span class="chip-mapa-si" th:if="${c.latitud != null}">✓ En mapa</span>
+                <span class="chip-mapa-no" th:if="${c.latitud == null}">Sin ubicar</span>
+              </td>
+              <td>
+                <!-- Cambio de estado inline -->
+                <form th:action="@{/instituciones/{id}/estado(id=${c.id})}" method="post" style="margin:0;">
+                  <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                  <select name="estado" class="estado-select-inst"
+                          th:classappend="${c.estado.name() == 'ACTIVO' ? 'activo' : 'inactivo'}"
+                          onchange="this.form.submit()">
+                    <option value="ACTIVO"   th:selected="${c.estado.name() == 'ACTIVO'}">● Activo</option>
+                    <option value="INACTIVO" th:selected="${c.estado.name() == 'INACTIVO'}">● Inactivo</option>
+                  </select>
+                </form>
+              </td>
+              <td>
+                <div style="display:flex;gap:6px;">
+                  <button type="button" class="btn-icon" title="Editar"
+                    th:data-id="${c.id}"
+                    th:data-nombre="${c.nombre}"
+                    th:data-direccion="${c.direccion != null ? c.direccion : ''}"
+                    th:data-distrito="${c.distrito != null ? c.distrito : ''}"
+                    th:data-contacto="${c.nombreContacto != null ? c.nombreContacto : ''}"
+                    th:data-telefono="${c.telefono != null ? c.telefono : ''}"
+                    th:data-lat="${c.latitud != null ? c.latitud : ''}"
+                    th:data-lng="${c.longitud != null ? c.longitud : ''}"
+                    onclick="abrirEdicion(this)">
+                    <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+                      <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+                    </svg>
+                  </button>
+                  <form th:action="@{/instituciones/{id}/eliminar(id=${c.id})}" method="post"
+                        onsubmit="return confirm('¿Eliminar esta institución?');">
+                    <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                    <button type="submit" class="btn-icon danger" title="Eliminar">
+                      <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <polyline points="3 6 5 6 21 6"/>
+                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+                      </svg>
+                    </button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(colegios)}">
+              <td colspan="8" style="text-align:center;color:#94A3B8;padding:30px;">
+                Sin instituciones registradas
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </div><!-- /page-content -->
+</div><!-- /main -->
+
+<!-- Panel lateral: Nueva institución -->
+<div class="panel-overlay" id="panelOverlay" onclick="cerrarSiFuera(event)">
+  <div class="panel-lateral" id="panelLateral">
+    <div class="panel-header">
+      <span class="panel-title" id="panelTitulo">Nueva institución</span>
+      <button class="btn-cerrar" onclick="cerrarPanel()">
+        <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+
+    <form th:action="@{/instituciones}" method="post" id="institucionForm">
+      <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+
+      <div class="form-group">
+        <label class="form-label">Nombre de la institución *</label>
+        <input type="text" name="nombre" class="form-input"
+               placeholder="Ej: Colegio San Marcos" required/>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Dirección</label>
+        <input type="text" name="direccion" class="form-input"
+               placeholder="Av. Principal 123"/>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Distrito *</label>
+          <select name="distrito" class="form-input" required>
+            <option value="">Selecciona un distrito...</option>
+            <option th:each="d : ${distritosLima}" th:value="${d}" th:text="${d}">Distrito</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Teléfono</label>
+          <input type="text" name="telefono" class="form-input" placeholder="01-XXXXXXX"/>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Nombre del contacto</label>
+        <input type="text" name="nombreContacto" class="form-input"
+               placeholder="Director o coordinador"/>
+      </div>
+
+      <!-- Ubicación en el mapa de cobertura -->
+      <div class="form-group">
+        <label class="form-label">Ubicación en el mapa</label>
+        <div class="mapa-acciones">
+          <button type="button" class="btn-mapa" id="btnGeocodificar" onclick="geocodificar()">
+            🔍 Buscar dirección
+          </button>
+          <button type="button" class="btn-mapa" onclick="quitarPin()">✕ Quitar pin</button>
+        </div>
+        <div id="miniMapa"></div>
+        <div class="mapa-status" id="mapaStatus">Sin ubicación — busca la dirección o haz clic en el mapa</div>
+        <input type="hidden" name="latitud"  id="inputLat"/>
+        <input type="hidden" name="longitud" id="inputLng"/>
+      </div>
+
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary" style="flex:1;" id="btnGuardarInst">Guardar institución</button>
+        <button type="button" class="btn btn-secondary" onclick="cerrarPanel()">Cancelar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ── Mini-mapa del formulario: pin manual + geocodificación de la dirección ──
+const LIMA_CENTRO = { lat: -12.07, lng: -77.00 };
+let miniMapa = null, pin = null;
+
+function initMiniMapa() {
+  if (miniMapa) return;
+  miniMapa = L.map('miniMapa', { attributionControl: false }).setView([LIMA_CENTRO.lat, LIMA_CENTRO.lng], 11);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18 }).addTo(miniMapa);
+  miniMapa.on('click', e => ponerPin(e.latlng.lat, e.latlng.lng, 'Pin colocado manualmente'));
+}
+
+function ponerPin(lat, lng, mensaje) {
+  if (pin) { pin.setLatLng([lat, lng]); }
+  else { pin = L.marker([lat, lng], { draggable: true }).addTo(miniMapa);
+         pin.on('dragend', () => { const p = pin.getLatLng(); fijarCoords(p.lat, p.lng, 'Pin ajustado'); }); }
+  fijarCoords(lat, lng, mensaje);
+}
+
+function fijarCoords(lat, lng, mensaje) {
+  document.getElementById('inputLat').value = lat.toFixed(6);
+  document.getElementById('inputLng').value = lng.toFixed(6);
+  const st = document.getElementById('mapaStatus');
+  st.textContent = '✓ ' + mensaje + ' (' + lat.toFixed(4) + ', ' + lng.toFixed(4) + ')';
+  st.className = 'mapa-status ok';
+}
+
+function quitarPin() {
+  if (pin) { miniMapa.removeLayer(pin); pin = null; }
+  document.getElementById('inputLat').value = '';
+  document.getElementById('inputLng').value = '';
+  const st = document.getElementById('mapaStatus');
+  st.textContent = 'Sin ubicación — busca la dirección o haz clic en el mapa';
+  st.className = 'mapa-status';
+}
+
+// Geocodificación con Nominatim (OpenStreetMap): dirección + distrito → coordenadas
+function geocodificar() {
+  const dir = document.querySelector('[name="direccion"]').value.trim();
+  const dis = document.querySelector('[name="distrito"]').value.trim();
+  if (!dir && !dis) { alert('Escribe primero la dirección o el distrito.'); return; }
+  const btn = document.getElementById('btnGeocodificar');
+  btn.disabled = true; btn.textContent = 'Buscando…';
+  const q = encodeURIComponent([dir, dis, 'Lima', 'Perú'].filter(Boolean).join(', '));
+  fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=pe&q=' + q)
+    .then(r => r.json())
+    .then(res => {
+      if (res && res.length) {
+        const lat = parseFloat(res[0].lat), lng = parseFloat(res[0].lon);
+        ponerPin(lat, lng, 'Dirección encontrada');
+        miniMapa.setView([lat, lng], 16);
+      } else {
+        document.getElementById('mapaStatus').textContent =
+          'No se encontró la dirección. Haz clic en el mapa para ubicarla manualmente.';
+      }
+    })
+    .catch(() => { document.getElementById('mapaStatus').textContent =
+      'Error de conexión con el geocodificador. Ubica el pin manualmente.'; })
+    .finally(() => { btn.disabled = false; btn.textContent = '🔍 Buscar dirección'; });
+}
+
+function prepararMapaPanel(lat, lng) {
+  // El panel se anima 0.25 s: Leaflet necesita recalcular tamaño cuando ya es visible
+  setTimeout(() => {
+    initMiniMapa();
+    miniMapa.invalidateSize();
+    if (pin) { miniMapa.removeLayer(pin); pin = null; }
+    if (lat != null && lng != null && !isNaN(lat) && !isNaN(lng)) {
+      ponerPin(lat, lng, 'Ubicación guardada');
+      miniMapa.setView([lat, lng], 16);
+    } else {
+      quitarPin();
+      miniMapa.setView([LIMA_CENTRO.lat, LIMA_CENTRO.lng], 11);
+    }
+  }, 300);
+}
+
+function abrirPanel() {
+  const form = document.getElementById('institucionForm');
+  form.reset();
+  form.action = '/instituciones';
+  document.getElementById('panelTitulo').textContent   = 'Nueva institución';
+  document.getElementById('btnGuardarInst').textContent = 'Guardar institución';
+  document.getElementById('panelOverlay').classList.add('open');
+  prepararMapaPanel(null, null);
+}
+// Selecciona el distrito en el dropdown; si es un valor legado fuera de la lista
+// canónica, lo añade como opción temporal para no perderlo al editar.
+function seleccionarDistrito(select, valor) {
+  if (!select) return;
+  if (valor && !Array.from(select.options).some(o => o.value === valor)) {
+    select.add(new Option(valor, valor));
+  }
+  select.value = valor;
+}
+function abrirEdicion(btn) {
+  const d = btn.dataset;
+  const form = document.getElementById('institucionForm');
+  form.reset();
+  form.action = '/instituciones/' + d.id + '/editar';
+  form.querySelector('[name="nombre"]').value         = d.nombre    || '';
+  form.querySelector('[name="direccion"]').value      = d.direccion || '';
+  seleccionarDistrito(form.querySelector('[name="distrito"]'), d.distrito || '');
+  form.querySelector('[name="telefono"]').value       = d.telefono  || '';
+  form.querySelector('[name="nombreContacto"]').value = d.contacto  || '';
+  document.getElementById('panelTitulo').textContent   = 'Editar institución';
+  document.getElementById('btnGuardarInst').textContent = 'Guardar cambios';
+  document.getElementById('panelOverlay').classList.add('open');
+  prepararMapaPanel(d.lat ? parseFloat(d.lat) : null, d.lng ? parseFloat(d.lng) : null);
+}
+function cerrarPanel() {
+  document.getElementById('panelOverlay').classList.remove('open');
+}
+function cerrarSiFuera(e) {
+  if (e.target === document.getElementById('panelOverlay')) cerrarPanel();
+}
+function filtrarInst() {
+  const q   = document.getElementById('searchInst').value.toLowerCase();
+  const est = document.getElementById('filtroEstadoI').value.toUpperCase();
+  document.querySelectorAll('#tablaInst tbody tr').forEach(row => {
+    const txt = row.innerText.toLowerCase();
+    const okQ = !q   || txt.includes(q);
+    const okE = !est || txt.toUpperCase().includes(est);
+    row.style.display = okQ && okE ? '' : 'none';
+  });
+}
+</script>
+</body>
+</html>

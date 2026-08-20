@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="es">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>UTP+ | Registrar Visita</title>
+  <link rel="stylesheet" th:href="@{/css/style.css}"/>
+  <style>
+    .grid-2 { display: grid; grid-template-columns: 1fr 280px; gap: 20px; align-items: start; }
+    .mb-20 { margin-bottom: 20px; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+
+    /* Buscador de trabajadores */
+    .input-wrapper { position: relative; margin-bottom: 12px; }
+    .input-wrapper svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 14px; height: 14px; color: var(--gris-texto); }
+    .input-search { width: 100%; border: 1px solid var(--gris-borde); border-radius: 7px; padding: 8px 11px 8px 32px; font-size: 13px; font-family: inherit; color: var(--texto-dark); background: #F8FAFC; outline: none; transition: border-color .15s; }
+    .input-search:focus { border-color: var(--rojo); background: #fff; }
+
+    /* Lista de trabajadores */
+    #listaEmpleados { display: flex; flex-direction: column; gap: 6px; max-height: 230px; overflow-y: auto; padding-right: 2px; }
+    #listaEmpleados::-webkit-scrollbar { width: 4px; }
+    #listaEmpleados::-webkit-scrollbar-thumb { background: var(--gris-borde); border-radius: 4px; }
+    .empleado-row { display: flex; align-items: center; gap: 10px; padding: 9px 11px; border: 1px solid var(--gris-borde); border-radius: 8px; cursor: pointer; transition: border-color .15s, background .15s; background: #fff; }
+    .empleado-row:hover { border-color: #CBD5E1; background: #F8FAFC; }
+    .empleado-row.selected { border-color: var(--rojo); background: #FFF0F2; }
+    .emp-avatar { width: 34px; height: 34px; border-radius: 50%; background: var(--rojo); color: #fff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .emp-name { font-size: 13px; font-weight: 600; color: var(--texto-dark); }
+    .emp-zona { font-size: 11px; color: var(--gris-texto); margin-top: 1px; }
+
+    .badge { font-size: 10px; font-weight: 600; padding: 2px 8px; border-radius: 999px; white-space: nowrap; flex-shrink: 0; }
+    .badge-green  { background: #DCFCE7; color: #15803D; }
+    .badge-blue   { background: #DBEAFE; color: #1D4ED8; }
+    .badge-red    { background: #FEE2E2; color: #DC2626; }
+    .badge-orange { background: #FEF3C7; color: #B45309; }
+
+    /* Resumen */
+    .resumen-row { display: flex; justify-content: space-between; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--gris-borde); gap: 8px; }
+    .resumen-row:last-child { border-bottom: none; }
+    .resumen-key { font-size: 12px; color: var(--gris-texto); font-weight: 500; flex-shrink: 0; }
+    .resumen-val { font-size: 12px; font-weight: 600; color: var(--texto-dark); text-align: right; }
+    .resumen-val.placeholder { color: #94A3B8; }
+
+    .notify-row { display: flex; align-items: flex-start; gap: 8px; background: #F0FDF4; border: 1px solid #BBF7D0; border-radius: 8px; padding: 9px 12px; margin-top: 14px; font-size: 12px; color: #166534; line-height: 1.4; }
+    .alerta-resumen { background: #FEF3C7; border: 1px solid #FDE68A; border-radius: 8px; padding: 10px 12px; margin-top: 12px; font-size: 12px; color: #92400E; display: none; }
+    .alert-success { background: #DCFCE7; border: 1px solid #86EFAC; color: #166534; padding: 10px 14px; border-radius: 8px; font-size: 13px; display: flex; gap: 8px; align-items: center; margin-bottom: 16px; }
+
+    .btn-block { width: 100%; justify-content: center; margin-top: 16px; }
+    .btn-block + .btn-block { margin-top: 8px; }
+  </style>
+</head>
+<body>
+
+<div th:replace="~{fragments/layout :: sidebar('registrar-visita')}"></div>
+
+<div class="main">
+  <div th:replace="~{fragments/layout :: topbar('Registrar visita')}"></div>
+
+  <div class="page-content">
+
+    <div th:if="${successMessage}" class="alert-success">✅ <span th:text="${successMessage}">Visita registrada exitosamente.</span></div>
+
+    <!-- Errores de validación del backend (redirect con query param) -->
+    <div class="guardado-ok" th:if="${param.error != null and param.error[0] == 'validacion'}"
+         style="display:block;margin:0 0 16px;background:#FEF2F2;border:1px solid #FCA5A5;color:#DC2626;padding:9px 14px;border-radius:8px;font-size:12px;">
+      Faltan datos obligatorios o tienen un formato inválido. Revisa el formulario.
+    </div>
+    <div class="guardado-ok" th:if="${param.error != null and param.error[0] == 'fechaPasada'}"
+         style="display:block;margin:0 0 16px;background:#FEF2F2;border:1px solid #FCA5A5;color:#DC2626;padding:9px 14px;border-radius:8px;font-size:12px;">
+      La fecha programada no puede ser anterior a hoy.
+    </div>
+    <div class="guardado-ok" th:if="${param.error != null and param.error[0] == 'conflicto'}"
+         style="display:block;margin:0 0 16px;background:#FEF2F2;border:1px solid #FCA5A5;color:#DC2626;padding:9px 14px;border-radius:8px;font-size:12px;">
+      El promotor ya tiene una visita pendiente en esa fecha y hora. Elige otro horario.
+    </div>
+
+    <div class="grid-2">
+
+      <!-- ===== IZQUIERDA ===== -->
+      <div>
+        <!-- Datos de la visita -->
+        <div class="card mb-20">
+          <div class="card-header">
+            <div class="card-title">
+              <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+              Datos de la visita
+            </div>
+          </div>
+          <div class="card-body">
+            <form th:action="@{/registrar-visita}" method="post" id="visitaForm">
+              <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+              <!-- Pre-llenado por controller (promotor) o por JS al seleccionar (supervisor) -->
+              <input type="hidden" name="empleadoId"     id="empleadoIdInput"     th:value="${visita.empleadoId}"/>
+              <input type="hidden" name="empleadoNombre" id="empleadoNombreInput" th:value="${visita.empleadoNombre}"/>
+
+              <div class="form-grid">
+                <div class="form-group">
+                  <label class="form-label">Fecha programada <span class="req">*</span></label>
+                  <input type="date" name="fechaProgramada" class="form-control"
+                         th:value="${#dates.format(#dates.createNow(), 'yyyy-MM-dd')}"
+                         required onchange="actualizarResumen()"/>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Hora estimada <span class="req">*</span></label>
+                  <input type="time" name="horaEstimada" class="form-control"
+                         value="08:00" required onchange="actualizarResumen()"/>
+                </div>
+                <div class="form-group full">
+                  <label class="form-label">Tipo de visita <span class="req">*</span></label>
+                  <select name="tipoVisita" class="form-control" onchange="actualizarResumen()">
+                    <option value="Visita Presencial">Visita Presencial</option>
+                    <option value="Visita Informativa">Visita Informativa</option>
+                    <option value="Seguimiento">Seguimiento</option>
+                    <option value="Virtual">Virtual</option>
+                  </select>
+                </div>
+                <div class="form-group full">
+                  <label class="form-label">Colegio destino <span class="req">*</span></label>
+                  <select name="colegioDestino" class="form-control" required onchange="actualizarResumen()">
+                    <option value="">Selecciona un colegio...</option>
+                    <option th:each="col : ${colegios}"
+                            th:value="${col.nombre}"
+                            th:selected="${visita.colegioDestino == col.nombre}"
+                            th:text="${col.nombre} + ' — ' + ${col.distrito}">Colegio</option>
+                  </select>
+                </div>
+                <div class="form-group full">
+                  <label class="form-label">Instrucciones para el trabajador <span class="req">*</span></label>
+                  <textarea name="instrucciones" class="form-control"
+                            placeholder="Ej: Coordinar con el director, presentar el Folleto 2026, registrar al menos 5 interesados..."
+                            required></textarea>
+                </div>
+                <div class="form-group full">
+                  <label class="form-label">Prioridad <span class="req">*</span></label>
+                  <select name="prioridad" class="form-control" onchange="actualizarResumen()">
+                    <option value="Normal">Normal</option>
+                    <option value="Alta">Alta</option>
+                    <option value="Urgente">Urgente</option>
+                  </select>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- Asignar trabajador — solo supervisores ven el selector -->
+        <div class="card" th:if="${esSupervisor}">
+          <div class="card-header">
+            <div class="card-title">
+              <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0zm-4 7a7 7 0 0 0-7 7h14a7 7 0 0 0-7-7z"/></svg>
+              Asignar trabajador <span class="req" style="color:var(--rojo);">*</span>
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="input-wrapper">
+              <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input type="text" class="input-search" placeholder="Buscar trabajador por nombre o zona..." id="searchEmp" onkeyup="filtrarEmpleados()"/>
+            </div>
+            <div id="listaEmpleados">
+              <div th:each="emp : ${empleados}"
+                   class="empleado-row"
+                   th:attr="data-nombre=${emp.nombre},data-zona=${emp.zona},data-id=${emp.id},data-visitas=${emp.visitas},data-estado=${emp.estado}"
+                   th:id="'emp-' + ${emp.id}"
+                   onclick="seleccionarEmpleado(this)">
+                <div class="emp-avatar" th:text="${#strings.toUpperCase(#strings.substring(emp.nombre,0,2))}">AB</div>
+                <div style="flex:1;min-width:0;">
+                  <div class="emp-name" th:text="${emp.nombre}">Nombre</div>
+                  <div class="emp-zona" th:text="${emp.zona} + ' · ' + ${emp.visitas} + ' visitas hoy'">Zona</div>
+                </div>
+                <span th:switch="${emp.estado.name()}">
+                  <span th:case="'ACTIVO'"     class="badge badge-green">Activo</span>
+                  <span th:case="'INACTIVO'"   class="badge badge-orange">Inactivo</span>
+                  <span th:case="'SUSPENDIDO'" class="badge badge-red">Suspendido</span>
+                  <span th:case="*"            class="badge badge-blue" th:text="${emp.estado}">—</span>
+                </span>
+              </div>
+              <div th:if="${#lists.isEmpty(empleados)}" style="padding:18px;text-align:center;color:#94A3B8;font-size:12px;">
+                No hay trabajadores activos
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Card solo-lectura para PROMOTOR -->
+        <div class="card" th:if="${!esSupervisor}" style="margin-top:0;">
+          <div class="card-header">
+            <div class="card-title">
+              <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0zm-4 7a7 7 0 0 0-7 7h14a7 7 0 0 0-7-7z"/></svg>
+              Promotor asignado
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="empleado-row selected" style="cursor:default; pointer-events:none;">
+              <div class="emp-avatar"
+                   th:text="${usuarioActual != null ? #strings.toUpperCase(#strings.substring(usuarioActual.nombre,0,2)) : '??'}">TU</div>
+              <div style="flex:1;">
+                <div class="emp-name" th:text="${usuarioActual != null ? usuarioActual.nombre : ''}">Tu nombre</div>
+                <div class="emp-zona" th:text="${usuarioActual != null ? usuarioActual.zona : ''}">Tu zona</div>
+              </div>
+              <span class="badge badge-green">Tú</span>
+            </div>
+            <p style="font-size:12px; color:var(--gris-texto); margin:10px 0 0; text-align:center;">
+              La visita se registrará a tu nombre automáticamente.
+            </p>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- ===== DERECHA: RESUMEN ===== -->
+      <div>
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">
+              <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+              Resumen
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="resumen-row">
+              <span class="resumen-key">Fecha</span>
+              <span class="resumen-val" id="r-fecha">—</span>
+            </div>
+            <div class="resumen-row">
+              <span class="resumen-key">Hora</span>
+              <span class="resumen-val" id="r-hora">8:00 AM</span>
+            </div>
+            <div class="resumen-row">
+              <span class="resumen-key">Tipo</span>
+              <span class="resumen-val" id="r-tipo">Visita Presencial</span>
+            </div>
+            <div class="resumen-row">
+              <span class="resumen-key">Colegio</span>
+              <span class="resumen-val placeholder" id="r-colegio">—</span>
+            </div>
+            <div class="resumen-row">
+              <span class="resumen-key">Trabajador</span>
+              <span class="resumen-val placeholder" id="r-trabajador">Sin asignar</span>
+            </div>
+            <div class="resumen-row">
+              <span class="resumen-key">Prioridad</span>
+              <span class="resumen-val" id="r-prioridad">Normal</span>
+            </div>
+
+            <div class="notify-row">
+              <svg width="15" height="15" style="flex-shrink:0;" fill="none" viewBox="0 0 24 24" stroke="#16A34A" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 11.9 19.79 19.79 0 0 1 1.61 3.3 2 2 0 0 1 3.6 1.1h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 8.69a16 16 0 0 0 6 6l.96-1.04a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 21.6 16z"/></svg>
+              Se notificará al trabajador automáticamente
+            </div>
+
+            <div class="alerta-resumen" id="alertaResumen">
+              ⚠️ Debes seleccionar un trabajador antes de registrar.
+            </div>
+
+            <button type="submit" form="visitaForm" class="btn btn-primary btn-block" onclick="return validarFormulario()">
+              <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="white" stroke-width="2.5"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+              Registrar y asignar visita
+            </button>
+            <a th:href="@{/dashboard}" class="btn btn-outline btn-block" style="text-align:center;">Cancelar</a>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+let empleadoSeleccionado = null;
+
+function seleccionarEmpleado(el) {
+  document.querySelectorAll('.empleado-row').forEach(r => r.classList.remove('selected'));
+  el.classList.add('selected');
+  empleadoSeleccionado = {
+    id:     el.dataset.id,
+    nombre: el.dataset.nombre,
+    zona:   el.dataset.zona
+  };
+  document.getElementById('empleadoIdInput').value     = empleadoSeleccionado.id;
+  document.getElementById('empleadoNombreInput').value = empleadoSeleccionado.nombre;
+  document.getElementById('r-trabajador').textContent  = empleadoSeleccionado.nombre;
+  document.getElementById('r-trabajador').classList.remove('placeholder');
+  document.getElementById('alertaResumen').style.display = 'none';
+}
+
+function fmt(val) {
+  if (!val) return '—';
+  const [y,m,d] = val.split('-');
+  return d + '/' + m + '/' + y;
+}
+function fmtHora(val) {
+  if (!val) return '—';
+  let [h,min] = val.split(':').map(Number);
+  const ap = h >= 12 ? 'PM' : 'AM';
+  if (h === 0) h = 12; else if (h > 12) h -= 12;
+  return h + ':' + String(min).padStart(2,'0') + ' ' + ap;
+}
+
+function actualizarResumen() {
+  const fecha    = document.querySelector('[name="fechaProgramada"]')?.value;
+  const hora     = document.querySelector('[name="horaEstimada"]')?.value;
+  const tipo     = document.querySelector('[name="tipoVisita"]')?.value;
+  const colegio  = document.querySelector('[name="colegioDestino"]')?.value;
+  const prioridad= document.querySelector('[name="prioridad"]')?.value;
+
+  if (fecha)    document.getElementById('r-fecha').textContent = fmt(fecha);
+  if (hora)     document.getElementById('r-hora').textContent  = fmtHora(hora);
+  if (tipo)     document.getElementById('r-tipo').textContent  = tipo;
+  if (colegio) {
+    const el = document.getElementById('r-colegio');
+    el.textContent = colegio || '—';
+    el.classList.toggle('placeholder', !colegio);
+  }
+  if (prioridad) document.getElementById('r-prioridad').textContent = prioridad;
+}
+
+function validarFormulario() {
+  const nombreInput = document.getElementById('empleadoNombreInput');
+  if (!nombreInput || !nombreInput.value.trim()) {
+    document.getElementById('alertaResumen').style.display = 'block';
+    document.getElementById('alertaResumen').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    return false;
+  }
+  return true;
+}
+
+// Si el promotor ya viene pre-asignado, reflejar su nombre en el resumen al cargar
+document.addEventListener('DOMContentLoaded', function() {
+  const nombreInput = document.getElementById('empleadoNombreInput');
+  if (nombreInput && nombreInput.value.trim()) {
+    const el = document.getElementById('r-trabajador');
+    if (el) {
+      el.textContent = nombreInput.value;
+      el.classList.remove('placeholder');
+    }
+  }
+});
+
+function filtrarEmpleados() {
+  const q = document.getElementById('searchEmp').value.toLowerCase();
+  document.querySelectorAll('.empleado-row').forEach(row => {
+    row.style.display = row.innerText.toLowerCase().includes(q) ? '' : 'none';
+  });
+}
+
+document.addEventListener('DOMContentLoaded', actualizarResumen);
+</script>
+</body>
+</html>

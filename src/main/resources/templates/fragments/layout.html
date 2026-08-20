@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+
+<!-- ===== SIDEBAR FRAGMENT ===== -->
+<nav th:fragment="sidebar(paginaActiva)" class="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-badge">
+      <span>U T P</span>
+      <span class="logo-plus">+</span>
+    </div>
+  </div>
+
+  <div class="sidebar-nav">
+    <!-- Ambos roles -->
+    <a th:href="@{/dashboard}" th:classappend="${paginaActiva == 'dashboard'} ? 'active'" class="nav-link">
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>
+        <rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>
+      </svg>
+      Dashboard
+    </a>
+    <a th:href="@{/registro-visitas}" th:classappend="${paginaActiva == 'registro-visitas'} ? 'active'" class="nav-link"
+       style="display:flex;align-items:center;justify-content:space-between;">
+      <span style="display:flex;align-items:center;gap:10px;">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2"/>
+        </svg>
+        Mis visitas
+      </span>
+      <span th:if="${visitasPendientes != null and visitasPendientes > 0}"
+            th:text="${visitasPendientes}"
+            style="background:#EF4444;color:white;border-radius:999px;font-size:10px;font-weight:700;
+                   min-width:18px;height:18px;display:inline-flex;align-items:center;justify-content:center;padding:0 5px;">0</span>
+    </a>
+    <a th:href="@{/registrar-visita}" th:classappend="${paginaActiva == 'registrar-visita'} ? 'active'" class="nav-link">
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12h8"/>
+      </svg>
+      Registrar visita
+    </a>
+    <a th:href="@{/alumnos}" th:classappend="${paginaActiva == 'alumnos'} ? 'active'" class="nav-link">
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 14c-4 0-7 2-7 4v1h14v-1c0-2-3-4-7-4z"/>
+        <circle cx="12" cy="7" r="4"/>
+      </svg>
+      Alumnos
+    </a>
+    <a th:href="@{/perfil}" th:classappend="${paginaActiva == 'perfil'} ? 'active'" class="nav-link">
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0zm-4 7a7 7 0 0 0-7 7h14a7 7 0 0 0-7-7z"/>
+      </svg>
+      Mi perfil
+    </a>
+
+    <!-- Solo supervisores -->
+    <div sec:authorize="hasRole('SUPERVISOR')" style="contents">
+      <div class="nav-separator" style="height:1px; background:rgba(255,255,255,.1); margin:8px 12px;"></div>
+      <a th:href="@{/usuarios}" th:classappend="${paginaActiva == 'usuarios'} ? 'active'" class="nav-link">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>
+        </svg>
+        Usuarios
+      </a>
+      <a th:href="@{/reportes}" th:classappend="${paginaActiva == 'reportes'} ? 'active'" class="nav-link">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2zm0 0V9a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v10m-6 0a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2m0 0V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v14a2 2 0 0 0-2 2h-2a2 2 0 0 0-2-2z"/>
+        </svg>
+        Reportes
+      </a>
+      <a th:href="@{/seguimiento-gps}" th:classappend="${paginaActiva == 'seguimiento-gps'} ? 'active'" class="nav-link">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/><circle cx="12" cy="9" r="2.5"/>
+        </svg>
+        Seguimiento GPS
+      </a>
+      <a th:href="@{/transporte}" th:classappend="${paginaActiva == 'transporte'} ? 'active'" class="nav-link">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <rect x="1" y="3" width="15" height="13" rx="2"/><path d="M16 8l5 4-5 4V8z"/>
+        </svg>
+        Transporte
+      </a>
+      <a th:href="@{/instituciones}" th:classappend="${paginaActiva == 'instituciones'} ? 'active'" class="nav-link">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round"
+            d="M3 21h18M3 10h18M3 7l9-4 9 4M4 10v11M20 10v11M8 10v11M16 10v11M12 10v11"/>
+        </svg>
+        Instituciones
+      </a>
+    </div>
+  </div>
+</nav>
+
+<!-- ===== TOPBAR FRAGMENT ===== -->
+<header th:fragment="topbar(titulo)" class="topbar">
+  <style>
+    .gps-pill {
+      display:inline-flex; align-items:center; gap:7px; padding:6px 13px;
+      border-radius:999px; border:1px solid #E2E8F0; background:#F8FAFC;
+      font-size:12px; font-weight:600; color:#64748B; cursor:pointer;
+      transition:all .2s; font-family:inherit;
+    }
+    .gps-pill:hover { background:#F1F5F9; }
+    .gps-pill .gps-dot { width:8px; height:8px; border-radius:50%; background:#94A3B8; flex-shrink:0; }
+    .gps-pill.on  { border-color:#BBF7D0; background:#F0FDF4; color:#15803D; }
+    .gps-pill.on .gps-dot { background:#16A34A; animation:gpsPulse 1.6s infinite; }
+    .gps-pill.err { border-color:#FECACA; background:#FEF2F2; color:#B91C1C; }
+    .gps-pill.err .gps-dot { background:#DC2626; }
+    @keyframes gpsPulse {
+      0%   { box-shadow:0 0 0 0 rgba(22,163,74,.45); }
+      70%  { box-shadow:0 0 0 6px rgba(22,163,74,0); }
+      100% { box-shadow:0 0 0 0 rgba(22,163,74,0); }
+    }
+  </style>
+  <div class="topbar-title">
+    <span th:text="${titulo}">Título</span>
+  </div>
+  <div class="topbar-right">
+    <!-- Búsqueda global -->
+    <form th:action="@{/buscar}" method="get" style="display:flex;align-items:center;position:relative;">
+      <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="#94A3B8" stroke-width="2"
+           style="position:absolute;left:10px;pointer-events:none;">
+        <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+      </svg>
+      <input type="search" name="q" placeholder="Buscar alumno, colegio…" th:value="${param.q}"
+             style="width:190px;padding:7px 10px 7px 30px;border:1px solid #E2E8F0;border-radius:999px;
+                    font-size:12px;font-family:inherit;background:#F8FAFC;outline:none;color:#334155;"/>
+    </form>
+
+    <!-- Solo promotores: reporte real de ubicación vía Geolocation API del navegador -->
+    <button sec:authorize="hasRole('PROMOTOR')" type="button" id="btnGps" class="gps-pill"
+            title="Comparte tu ubicación mientras estás en campo. El supervisor la ve en el mapa.">
+      <span class="gps-dot"></span>
+      <span id="gpsTxt">Compartir ubicación</span>
+    </button>
+
+    <!-- Campana de notificaciones -->
+    <div style="position:relative;" id="notifWrap">
+      <button type="button" id="btnNotif" class="btn-icono" title="Notificaciones" style="position:relative;">
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+        </svg>
+        <span id="notifBadge" th:text="${notifNoLeidas != null ? notifNoLeidas : 0}"
+              th:style="${notifNoLeidas == null or notifNoLeidas == 0} ? 'display:none' : ''"
+              style="position:absolute;top:-4px;right:-4px;background:#EF4444;color:white;border-radius:999px;
+                     font-size:9px;font-weight:700;min-width:15px;height:15px;display:inline-flex;
+                     align-items:center;justify-content:center;padding:0 4px;">0</span>
+      </button>
+      <div id="notifPanel"
+           style="display:none;position:absolute;right:0;top:calc(100% + 10px);width:340px;background:white;
+                  border:1px solid #E2E8F0;border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.16);z-index:500;">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid #F1F5F9;">
+          <span style="font-size:13px;font-weight:700;color:#1E293B;">Notificaciones</span>
+          <button type="button" id="btnNotifLeidas"
+                  style="border:none;background:none;color:#2563EB;font-size:11px;font-weight:600;cursor:pointer;font-family:inherit;">
+            Marcar todas leídas
+          </button>
+        </div>
+        <div id="notifLista" style="max-height:360px;overflow-y:auto;">
+          <div style="padding:24px;text-align:center;color:#94A3B8;font-size:12px;">Cargando…</div>
+        </div>
+      </div>
+    </div>
+    <a th:href="@{/perfil}" class="btn-icono" title="Mi perfil y configuración" style="text-decoration:none;">
+      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 0 0-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 0 0-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 0 0-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 0 0-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 0 0 1.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+        <circle cx="12" cy="12" r="3"/>
+      </svg>
+    </a>
+    <div class="user-chip">
+      <div class="user-avatar"
+           th:text="${usuarioActual != null ? #strings.toUpperCase(#strings.substring(usuarioActual.nombre, 0, 2)) : '??'}">AC</div>
+      <div class="user-info">
+        <div class="user-name"
+             th:text="${usuarioActual != null ? usuarioActual.nombre : ''}"
+             th:remove="${usuarioActual == null} ? all : none">Nombre Usuario</div>
+        <div class="user-name" th:if="${usuarioActual == null}" sec:authentication="name">usuario</div>
+        <div class="user-id" th:text="${usuarioActual != null ? 'ID: ' + usuarioActual.codigo : ''}">ID: E00000</div>
+      </div>
+    </div>
+    <!-- Spring Security exige POST para /logout (CSRF activo) -->
+    <form th:action="@{/logout}" method="post" style="display:contents;">
+      <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+      <button type="submit" class="btn-icono" title="Cerrar sesión">
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h4a3 3 0 0 1 3 3v1"/>
+        </svg>
+      </button>
+    </form>
+  </div>
+
+  <script>
+  // Reporte de ubicación del promotor: watchPosition captura la posición real
+  // y cada 60 s se envía al backend. La preferencia persiste en localStorage,
+  // así el rastreo se reanuda solo al navegar entre páginas.
+  (function () {
+    const btn = document.getElementById('btnGps');
+    if (!btn) return; // supervisores no tienen el botón
+
+    const txt = document.getElementById('gpsTxt');
+    let watchId = null, timer = null, ultima = null;
+
+    function tokenCsrf() {
+      const inp = document.querySelector('form[action$="/logout"] input[type="hidden"]');
+      return inp ? { name: inp.name, value: inp.value } : null;
+    }
+
+    function enviar() {
+      if (!ultima) return;
+      const csrf = tokenCsrf();
+      const body = new URLSearchParams({ lat: ultima.lat, lng: ultima.lng });
+      if (csrf) body.append(csrf.name, csrf.value);
+      fetch('/ubicacion/reportar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: body.toString()
+      })
+        .then(r => r.ok ? r.json() : null)
+        .then(d => { if (d && d.ok === false) setUi('err', 'Reporte rechazado'); })
+        .catch(() => {});
+    }
+
+    function setUi(estado, mensaje) {
+      btn.classList.remove('on', 'err');
+      if (estado === 'on')  btn.classList.add('on');
+      if (estado === 'err') btn.classList.add('err');
+      txt.textContent = mensaje;
+    }
+
+    function detener(borrarPref) {
+      if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+      if (timer) { clearInterval(timer); timer = null; }
+      ultima = null;
+      if (borrarPref) localStorage.removeItem('gpsCompartir');
+      setUi('off', 'Compartir ubicación');
+    }
+
+    function iniciar() {
+      if (!('geolocation' in navigator)) { setUi('err', 'GPS no soportado'); return; }
+      setUi('on', 'Buscando señal…');
+      localStorage.setItem('gpsCompartir', '1');
+      watchId = navigator.geolocation.watchPosition(
+        p => {
+          ultima = { lat: p.coords.latitude, lng: p.coords.longitude };
+          if (!timer) { enviar(); timer = setInterval(enviar, 60000); }
+          setUi('on', 'Ubicación activa');
+        },
+        () => { detener(true); setUi('err', 'Permiso denegado'); },
+        { enableHighAccuracy: true, maximumAge: 30000, timeout: 20000 }
+      );
+    }
+
+    btn.addEventListener('click', () => watchId === null ? iniciar() : detener(true));
+    if (localStorage.getItem('gpsCompartir') === '1') iniciar();
+  })();
+
+  // Auto-dismiss alerts: success (green) after 3 s, errors after 6 s
+  document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('.guardado-ok').forEach(el => {
+      if (el.offsetParent === null) return; // hidden — skip
+      const isError = el.style.background && el.style.background.includes('#FEF2F2');
+      const delay = isError ? 6000 : 3000;
+      setTimeout(() => {
+        el.style.transition = 'opacity .5s';
+        el.style.opacity = '0';
+        setTimeout(() => { el.style.display = 'none'; }, 500);
+      }, delay);
+    });
+  });
+
+  // ===== Campana de notificaciones =====
+  (function () {
+    const btn = document.getElementById('btnNotif');
+    const panel = document.getElementById('notifPanel');
+    const lista = document.getElementById('notifLista');
+    const badge = document.getElementById('notifBadge');
+    if (!btn || !panel) return;
+
+    const ICONO = {
+      VISITA:    { bg: '#DBEAFE', color: '#2563EB' },
+      EVIDENCIA: { bg: '#EDE9FE', color: '#7C3AED' },
+      ALUMNO:    { bg: '#DCFCE7', color: '#16A34A' },
+      SISTEMA:   { bg: '#F1F5F9', color: '#64748B' }
+    };
+
+    function tokenCsrfNotif() {
+      const inp = document.querySelector('form[action$="/logout"] input[type="hidden"]');
+      return inp ? { name: inp.name, value: inp.value } : null;
+    }
+
+    function esc(s) {
+      const d = document.createElement('div');
+      d.textContent = s == null ? '' : s;
+      return d.innerHTML;
+    }
+
+    function cargar() {
+      fetch('/notificaciones')
+        .then(r => r.json())
+        .then(items => {
+          if (!items.length) {
+            lista.innerHTML = '<div style="padding:24px;text-align:center;color:#94A3B8;font-size:12px;">No tienes notificaciones</div>';
+            return;
+          }
+          lista.innerHTML = items.map(n => {
+            const ic = ICONO[n.tipo] || ICONO.SISTEMA;
+            return '<a href="' + esc(n.url || '#') + '" style="display:flex;gap:11px;padding:12px 16px;' +
+              'border-bottom:1px solid #F8FAFC;text-decoration:none;' +
+              (n.leida ? 'opacity:.62;' : 'background:#FAFCFF;') + '">' +
+              '<span style="width:32px;height:32px;border-radius:8px;flex-shrink:0;display:inline-flex;' +
+              'align-items:center;justify-content:center;background:' + ic.bg + ';color:' + ic.color + ';">' +
+              '<svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">' +
+              '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/>' +
+              '<line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span>' +
+              '<span style="flex:1;min-width:0;">' +
+              '<span style="display:block;font-size:12px;font-weight:700;color:#1E293B;">' + esc(n.titulo) + '</span>' +
+              '<span style="display:block;font-size:11.5px;color:#64748B;line-height:1.45;margin-top:2px;">' + esc(n.mensaje) + '</span>' +
+              '<span style="display:block;font-size:10.5px;color:#94A3B8;margin-top:3px;">' + esc(n.hace) + '</span>' +
+              '</span></a>';
+          }).join('');
+        })
+        .catch(() => {
+          lista.innerHTML = '<div style="padding:24px;text-align:center;color:#94A3B8;font-size:12px;">No se pudieron cargar</div>';
+        });
+    }
+
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      const abierto = panel.style.display !== 'none';
+      panel.style.display = abierto ? 'none' : 'block';
+      if (!abierto) cargar();
+    });
+
+    document.addEventListener('click', e => {
+      if (!document.getElementById('notifWrap').contains(e.target)) panel.style.display = 'none';
+    });
+
+    document.getElementById('btnNotifLeidas').addEventListener('click', () => {
+      const csrf = tokenCsrfNotif();
+      const body = new URLSearchParams();
+      if (csrf) body.append(csrf.name, csrf.value);
+      fetch('/notificaciones/leidas', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: body.toString()
+      }).then(() => {
+        if (badge) badge.style.display = 'none';
+        cargar();
+      }).catch(() => {});
+    });
+  })();
+  </script>
+</header>
+
+</html>

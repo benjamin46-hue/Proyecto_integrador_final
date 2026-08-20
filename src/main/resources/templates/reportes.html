@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="es">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>UTP+ | Reportes</title>
+  <link rel="stylesheet" th:href="@{/css/style.css}"/>
+  <style>
+    /* KPIs con icono (diseño Reportes) */
+    .kpi-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin-bottom: 20px; }
+    @media (max-width: 1100px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-icon.naranja { background: #FFEDD5; color: #EA580C; }
+    .kpi-box {
+      background: white; border: 1px solid var(--gris-borde); border-radius: var(--radio);
+      padding: 16px 18px; box-shadow: var(--sombra); position: relative;
+    }
+    .kpi-box .kpi-icon {
+      position: absolute; top: 14px; right: 14px;
+      width: 34px; height: 34px; border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .kpi-icon.rojo    { background: #FEE2E2; color: #DC2626; }
+    .kpi-icon.azul    { background: #DBEAFE; color: #2563EB; }
+    .kpi-icon.verde   { background: #DCFCE7; color: #16A34A; }
+    .kpi-icon.morado  { background: #EDE9FE; color: #7C3AED; }
+    .kpi-box .kpi-titulo { font-size: 12px; color: var(--gris-texto); font-weight: 500; margin-bottom: 8px; }
+    .kpi-box .kpi-numero { font-family: 'Space Grotesk', sans-serif; font-size: 30px; font-weight: 700; color: var(--texto-dark); line-height: 1; }
+    .kpi-box .kpi-sub { font-size: 11px; color: var(--gris-texto); margin-top: 6px; }
+
+    /* Filtros superiores */
+    .filtros-card {
+      background: white; border: 1px solid var(--gris-borde); border-radius: var(--radio);
+      padding: 14px 18px; box-shadow: var(--sombra); margin-bottom: 20px;
+      display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap;
+    }
+    .filtro-item { display: flex; flex-direction: column; gap: 5px; }
+    .filtro-item label { font-size: 11px; font-weight: 600; color: var(--gris-texto); }
+    .filtros-card .spacer { flex: 1; }
+
+    /* Gráficos */
+    .charts-row { display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px; margin-bottom: 20px; }
+    .charts-row.dos { grid-template-columns: 1fr 1fr; }
+    .chart-card { background: white; border: 1px solid var(--gris-borde); border-radius: var(--radio); box-shadow: var(--sombra); padding: 16px 18px; }
+    .chart-card h3 { font-family: 'Space Grotesk', sans-serif; font-size: 13px; font-weight: 600; margin-bottom: 12px; }
+    .chart-wrap { position: relative; height: 220px; }
+    .donut-legend { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+    .donut-legend .item { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--texto-dark); }
+    .donut-legend .dot { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+    .donut-legend .val { margin-left: auto; color: var(--gris-texto); font-weight: 600; }
+
+    /* Badges de cumplimiento */
+    .badge-alto  { background: #DCFCE7; color: #166534; }
+    .badge-medio { background: #FEF9C3; color: #92400E; }
+    .badge-bajo  { background: #FEE2E2; color: #991B1B; }
+
+    /* Footer export */
+    .export-row { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 18px; border-top: 1px solid var(--gris-borde); }
+
+    /* ===== Impresión limpia (Exportar PDF usa window.print) ===== */
+    @media print {
+      .sidebar, .topbar, .filtros-card, .export-row { display: none !important; }
+      .main { margin-left: 0 !important; }
+      .page-content { padding: 0 !important; }
+      body { background: white !important; }
+      .kpi-box, .chart-card, .card { box-shadow: none !important; break-inside: avoid; }
+      .charts-row { break-inside: avoid; }
+      .kpi-grid { grid-template-columns: repeat(5, 1fr) !important; }
+      a { text-decoration: none; color: inherit; }
+    }
+  </style>
+</head>
+<body>
+
+<div th:replace="~{fragments/layout :: sidebar('reportes')}"></div>
+
+<div class="main">
+  <div th:replace="~{fragments/layout :: topbar('Reportes')}"></div>
+
+  <div class="page-content">
+
+    <!-- ===== FILTROS ===== -->
+    <form class="filtros-card" method="get" th:action="@{/reportes}" id="formFiltros">
+      <div class="filtro-item">
+        <label>Desde</label>
+        <input type="date" class="form-control" name="fechaDesde" id="fechaDesde"
+               th:value="${filtroFechaDesde}"/>
+      </div>
+      <div class="filtro-item">
+        <label>Hasta</label>
+        <input type="date" class="form-control" name="fechaHasta" id="fechaHasta"
+               th:value="${filtroFechaHasta}"/>
+      </div>
+      <div class="filtro-item">
+        <label>Promotor</label>
+        <select class="select-filtro" name="promotor" id="filtroPromotor">
+          <option value="">Todos</option>
+          <option th:each="r : ${resumenPromotores}"
+                  th:value="${r.promotor}" th:text="${r.promotor}"
+                  th:selected="${filtroPromotor != null and filtroPromotor == r.promotor}">Promotor</option>
+        </select>
+      </div>
+      <div class="filtro-item">
+        <label>Institución</label>
+        <select class="select-filtro" id="filtroInstitucion" onchange="filtrarReporte()">
+          <option value="">Todas</option>
+        </select>
+      </div>
+      <div class="spacer"></div>
+      <button type="submit" class="btn btn-primary">
+        <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        </svg>
+        Generar reporte
+      </button>
+      <button type="button" class="btn btn-outline" onclick="limpiarFiltros()" th:if="${filtroFechaDesde != null or filtroFechaHasta != null or (filtroPromotor != null and !filtroPromotor.isEmpty())}">
+        Limpiar
+      </button>
+    </form>
+
+    <!-- ===== KPIs ===== -->
+    <div class="kpi-grid">
+      <div class="kpi-box">
+        <div class="kpi-icon rojo">
+          <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+        </div>
+        <div class="kpi-titulo">Visitas realizadas</div>
+        <div class="kpi-numero" th:text="${realizadas}">0</div>
+        <div class="kpi-sub">
+          <span th:text="${verificadas}">0</span> verificadas ·
+          <span th:text="${totalVisitas}">0</span> programadas
+        </div>
+      </div>
+      <div class="kpi-box">
+        <div class="kpi-icon naranja">
+          <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+        </div>
+        <div class="kpi-titulo">Tasa de cumplimiento</div>
+        <div class="kpi-numero"><span th:text="${tasaCumplimiento}">0</span>%</div>
+        <div class="kpi-sub">Ejecutadas sobre visitas activas</div>
+      </div>
+      <div class="kpi-box">
+        <div class="kpi-icon azul">
+          <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V7l8-4v18M19 21V11l-6-4"/></svg>
+        </div>
+        <div class="kpi-titulo">Instituciones visitadas</div>
+        <div class="kpi-numero" th:text="${instituciones}">0</div>
+        <div class="kpi-sub">Colegios distintos en el período</div>
+      </div>
+      <div class="kpi-box">
+        <div class="kpi-icon verde">
+          <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        </div>
+        <div class="kpi-titulo">Alumnos registrados</div>
+        <div class="kpi-numero" th:text="${totalAlumnos}">0</div>
+        <div class="kpi-sub">Captados en el período</div>
+      </div>
+      <div class="kpi-box">
+        <div class="kpi-icon morado">
+          <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+        </div>
+        <div class="kpi-titulo">Evidencias capturadas</div>
+        <div class="kpi-numero" th:text="${evidencias}">0</div>
+        <div class="kpi-sub">Visitas con foto de respaldo</div>
+      </div>
+    </div>
+
+    <!-- ===== GRÁFICOS ===== -->
+    <div class="charts-row">
+      <div class="chart-card">
+        <h3>Visitas por día</h3>
+        <div class="chart-wrap"><canvas id="chartLinea"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <h3>Visitas por estado</h3>
+        <div class="chart-wrap" style="height:170px;"><canvas id="chartDonut"></canvas></div>
+        <div class="donut-legend">
+          <div class="item"><span class="dot" style="background:#16A34A;"></span> Realizadas <span class="val" id="legRealizadas"></span></div>
+          <div class="item"><span class="dot" style="background:#EAB308;"></span> Pendientes <span class="val" id="legPendientes"></span></div>
+          <div class="item"><span class="dot" style="background:#DC2626;"></span> Canceladas <span class="val" id="legCanceladas"></span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== GRÁFICOS POR RELACIÓN (Colegio.distrito · Alumno.nivelInteres) ===== -->
+    <div class="charts-row dos">
+      <div class="chart-card">
+        <h3>Visitas por distrito</h3>
+        <div class="chart-wrap"><canvas id="chartDistrito"></canvas></div>
+        <div th:if="${#lists.isEmpty(visitasPorDistrito)}" style="text-align:center;color:#94A3B8;font-size:12px;padding:14px;">
+          Sin visitas en el período
+        </div>
+      </div>
+      <div class="chart-card">
+        <h3>Alumnos por nivel de interés</h3>
+        <div class="chart-wrap"><canvas id="chartInteres"></canvas></div>
+        <div th:if="${totalAlumnos == 0}" style="text-align:center;color:#94A3B8;font-size:12px;padding:14px;">
+          Sin alumnos registrados en el período
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== RESUMEN POR PROMOTOR ===== -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path d="M9 19v-6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2zm0 0V9a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v10m-6 0a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2m0 0V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v14a2 2 0 0 0-2 2h-2a2 2 0 0 0-2-2z"/>
+          </svg>
+          Resumen por promotor
+        </div>
+      </div>
+      <div class="tabla-wrapper">
+        <table id="tablaResumen">
+          <thead>
+            <tr>
+              <th>Promotor</th>
+              <th>Realizadas</th>
+              <th>Pendientes</th>
+              <th>Instituciones</th>
+              <th>Alumnos</th>
+              <th>Evidencias</th>
+              <th>Cumplimiento</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="r : ${resumenPromotores}"
+                th:attr="data-instituciones=${#strings.toLowerCase(#strings.listJoin(r.instituciones, '|'))}">
+              <td style="font-weight:600;" th:text="${r.promotor}">Promotor</td>
+              <td th:text="${r.visitas}">0</td>
+              <td th:text="${r.pendientes}">0</td>
+              <td th:text="${#lists.size(r.instituciones)}">0</td>
+              <td th:text="${r.alumnos}">0</td>
+              <td th:text="${r.evidencias}">0</td>
+              <td>
+                <span class="badge"
+                      th:classappend="${r.tasaCumplimiento >= 70 ? 'badge-alto' : (r.tasaCumplimiento >= 40 ? 'badge-medio' : 'badge-bajo')}"
+                      th:text="${r.tasaCumplimiento} + '%'">0%</span>
+              </td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(resumenPromotores)}">
+              <td colspan="7" style="text-align:center;color:#94A3B8;">Sin datos en el período seleccionado</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="export-row">
+        <button class="btn btn-outline" onclick="window.print()">
+          <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+          Exportar PDF
+        </button>
+        <button class="btn btn-outline" onclick="exportarExcel()">
+          <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Exportar Excel
+        </button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script th:inline="javascript">
+  const realizadas   = /*[[${realizadas}]]*/ 0;
+  const pendientes   = /*[[${pendientes}]]*/ 0;
+  const canceladas   = /*[[${canceladas}]]*/ 0;
+  const visitasData  = /*[[${visitas}]]*/ [];
+  const distritoData = /*[[${visitasPorDistrito}]]*/ [];
+  const interesData  = /*[[${alumnosPorInteres}]]*/ [];
+
+  // ===== Leyenda donut =====
+  const total = Math.max(realizadas + pendientes + canceladas, 1);
+  const pct = n => Math.round(n * 100 / total);
+  document.getElementById('legRealizadas').textContent = `${realizadas} (${pct(realizadas)}%)`;
+  document.getElementById('legPendientes').textContent = `${pendientes} (${pct(pendientes)}%)`;
+  document.getElementById('legCanceladas').textContent = `${canceladas} (${pct(canceladas)}%)`;
+
+  // ===== Donut =====
+  new Chart(document.getElementById('chartDonut'), {
+    type: 'doughnut',
+    data: {
+      labels: ['Realizadas', 'Pendientes', 'Canceladas'],
+      datasets: [{ data: [realizadas, pendientes, canceladas],
+        backgroundColor: ['#16A34A', '#EAB308', '#DC2626'], borderWidth: 0 }]
+    },
+    options: { cutout: '68%', plugins: { legend: { display: false } }, maintainAspectRatio: false }
+  });
+
+  // ===== Línea: visitas por día (agrupado desde datos reales) =====
+  const porDia = {};
+  visitasData.forEach(v => {
+    if (v.fechaProgramada) porDia[v.fechaProgramada] = (porDia[v.fechaProgramada] || 0) + 1;
+  });
+  // Datos reales: si no hay visitas, el gráfico queda vacío (sin series inventadas)
+  const fechas = Object.keys(porDia).sort();
+  const labels = fechas.map(f => f.slice(8) + '/' + f.slice(5, 7));
+  const serie  = fechas.map(f => porDia[f]);
+
+  new Chart(document.getElementById('chartLinea'), {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{ data: serie, borderColor: '#C8102E', backgroundColor: 'rgba(200,16,46,.08)',
+        fill: true, tension: .35, pointRadius: 3, pointBackgroundColor: '#C8102E' }]
+    },
+    options: {
+      plugins: { legend: { display: false } },
+      scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
+      maintainAspectRatio: false
+    }
+  });
+
+  // ===== Barra horizontal: visitas por distrito (Visita → Colegio.distrito) =====
+  new Chart(document.getElementById('chartDistrito'), {
+    type: 'bar',
+    data: {
+      labels: distritoData.map(d => d.etiqueta),
+      datasets: [{ data: distritoData.map(d => d.valor),
+        backgroundColor: '#2563EB', borderRadius: 4, barThickness: 16 }]
+    },
+    options: {
+      indexAxis: 'y',
+      plugins: { legend: { display: false } },
+      scales: { x: { beginAtZero: true, ticks: { precision: 0 } } },
+      maintainAspectRatio: false
+    }
+  });
+
+  // ===== Barra: alumnos por nivel de interés (Alumno.nivelInteres) =====
+  new Chart(document.getElementById('chartInteres'), {
+    type: 'bar',
+    data: {
+      labels: interesData.map(d => d.etiqueta),
+      datasets: [{ data: interesData.map(d => d.valor),
+        backgroundColor: ['#16A34A', '#EAB308', '#DC2626'], borderRadius: 4 }]
+    },
+    options: {
+      plugins: { legend: { display: false } },
+      scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
+      maintainAspectRatio: false
+    }
+  });
+
+  // ===== Poblar filtro institución =====
+  const instituciones = [...new Set(visitasData.map(v => v.colegioDestino).filter(Boolean))];
+  const selInst = document.getElementById('filtroInstitucion');
+  instituciones.forEach(i => {
+    const o = document.createElement('option');
+    o.value = i; o.textContent = i;
+    selInst.appendChild(o);
+  });
+
+  // ===== Filtro institución (client-side, contra los colegios reales del promotor) =====
+  function filtrarReporte() {
+    const inst = document.getElementById('filtroInstitucion').value.toLowerCase();
+    document.querySelectorAll('#tablaResumen tbody tr').forEach(row => {
+      if (row.cells.length < 7) return; // fila de "sin datos"
+      const insts = row.dataset.instituciones || '';
+      row.style.display = !inst || insts.includes(inst) ? '' : 'none';
+    });
+  }
+
+  function limpiarFiltros() {
+    window.location.href = '/reportes';
+  }
+
+  // ===== Exportar Excel (CSV) =====
+  // Ojo: con th:inline activo, dos corchetes de apertura seguidos son expresión inline de Thymeleaf
+  function exportarExcel() {
+    const filas = [];
+    filas.push(['Promotor','Realizadas','Pendientes','Instituciones','Alumnos','Evidencias','Cumplimiento']);
+    document.querySelectorAll('#tablaResumen tbody tr').forEach(row => {
+      if (row.style.display !== 'none' && row.cells.length === 7)
+        filas.push([...row.cells].map(c => c.innerText.trim()));
+    });
+    const csv = filas.map(f => f.join(';')).join('\n');
+    const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'reporte-promotores.csv';
+    a.click();
+  }
+</script>
+</body>
+</html>

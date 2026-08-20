@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="es">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>UTP+ | Usuarios</title>
+  <link rel="stylesheet" th:href="@{/css/style.css}"/>
+  <style>
+    /* Panel lateral (mismo patrón que alumnos.html) */
+    .panel-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,.35);
+      z-index: 200; display: none; align-items: flex-start; justify-content: flex-end;
+    }
+    .panel-overlay.open { display: flex; }
+    .panel-lateral {
+      width: 440px; height: 100vh; background: #fff;
+      box-shadow: -4px 0 24px rgba(0,0,0,.12);
+      overflow-y: auto; padding: 28px 24px;
+      transform: translateX(100%); transition: transform .25s ease;
+    }
+    .panel-overlay.open .panel-lateral { transform: translateX(0); }
+    .panel-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 22px; }
+    .panel-title { font-size: 16px; font-weight: 700; color: #1e293b; }
+    .btn-cerrar {
+      width: 30px; height: 30px; border: none; background: #F1F5F9;
+      border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+      color: #64748B;
+    }
+    .btn-cerrar:hover { background: #E2E8F0; }
+    .form-group { margin-bottom: 14px; }
+    .form-label { display: block; font-size: 12px; font-weight: 600; color: #475569; margin-bottom: 5px; }
+    .form-input, .form-select {
+      width: 100%; padding: 9px 12px; border: 1px solid #CBD5E1;
+      border-radius: 8px; font-size: 13px; color: #1e293b; outline: none;
+      transition: border-color .15s; background: #fff;
+    }
+    .form-input:focus, .form-select:focus { border-color: #C8102E; }
+    .form-hint { font-size: 11px; color: #94A3B8; margin-top: 4px; }
+    .form-actions { display: flex; gap: 10px; margin-top: 24px; }
+
+    /* Select de estado inline en tabla */
+    .estado-select {
+      padding: 4px 8px; border: 1px solid #E2E8F0; border-radius: 6px;
+      font-size: 11px; font-weight: 700; cursor: pointer; outline: none; background: #fff;
+    }
+    .estado-select.activo     { color: #15803D; background: #F0FDF4; border-color: #BBF7D0; }
+    .estado-select.inactivo   { color: #B45309; background: #FFFBEB; border-color: #FDE68A; }
+    .estado-select.suspendido { color: #DC2626; background: #FEF2F2; border-color: #FECACA; }
+
+    .alert-success {
+      background: #DCFCE7; color: #166534; border: 1px solid #BBF7D0;
+      border-radius: 8px; padding: 10px 14px; margin-bottom: 16px; font-size: 13px;
+    }
+    .alert-error {
+      background: #FEE2E2; color: #991B1B; border: 1px solid #FECACA;
+      border-radius: 8px; padding: 10px 14px; margin-bottom: 16px; font-size: 13px;
+    }
+    .alert-info {
+      background: #DBEAFE; color: #1E40AF; border: 1px solid #BFDBFE;
+      border-radius: 8px; padding: 10px 14px; margin-bottom: 16px; font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+
+<div th:replace="~{fragments/layout :: sidebar('usuarios')}"></div>
+
+<div class="main">
+  <div th:replace="~{fragments/layout :: topbar('Usuarios')}"></div>
+
+  <div class="page-content">
+
+    <!-- Alertas -->
+    <div class="alert-success" th:if="${param.guardado}">✓ Usuario creado correctamente.</div>
+    <div class="alert-success" th:if="${param.actualizado}">✏ Usuario actualizado correctamente.</div>
+    <div class="alert-info"    th:if="${param.eliminado}">Usuario eliminado del sistema.</div>
+    <div class="alert-error"   th:if="${param.error != null and param.error[0] == 'email'}">
+      ⚠ Ese correo electrónico ya está registrado por otro usuario.
+    </div>
+    <div class="alert-error"   th:if="${param.error != null and param.error[0] == 'propio'}">
+      ⚠ No puedes eliminar tu propia cuenta mientras tienes sesión activa.
+    </div>
+    <div class="alert-error"   th:if="${param.error != null and param.error[0] == 'historial'}">
+      ⚠ No se puede eliminar: el usuario tiene visitas o alumnos asociados. Suspéndelo en su lugar para conservar el historial.
+    </div>
+    <div class="alert-error"   th:if="${param.error != null and param.error[0] == 'estado'}">
+      ⚠ Estado de usuario no válido.
+    </div>
+    <div class="alert-error"   th:if="${param.error != null and param.error[0] == 'validacion'}">
+      ⚠ Datos inválidos: nombre, email válido, zona y rol son obligatorios.
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-grid mb-24" style="grid-template-columns:repeat(4,1fr);">
+      <div class="stat-card">
+        <div class="stat-label">Total usuarios</div>
+        <div class="stat-value" th:text="${totalUsuarios}">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Activos</div>
+        <div class="stat-value verde" th:text="${activos}">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Inactivos</div>
+        <div class="stat-value amarillo" th:text="${inactivos}">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Suspendidos</div>
+        <div class="stat-value rojo" th:text="${suspendidos}">0</div>
+      </div>
+    </div>
+
+    <!-- Tabla usuarios -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
+            <path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>
+          </svg>
+          Empleados UTP
+        </div>
+        <button class="btn btn-primary btn-sm" onclick="abrirPanel()">
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="white" stroke-width="2.5">
+            <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+          + Nuevo usuario
+        </button>
+      </div>
+
+      <div class="card-body">
+        <!-- Filtros -->
+        <div class="filtros-row">
+          <div class="input-wrapper">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+            <input type="text" class="input-search" placeholder="Buscar por nombre, email o zona..." id="searchInput" onkeyup="filtrarTabla()"/>
+          </div>
+          <select class="select-filtro" id="filtroRol" onchange="filtrarTabla()">
+            <option value="">Todos los roles</option>
+            <option value="PROMOTOR">Promotor</option>
+            <option value="SUPERVISOR">Supervisor</option>
+            <option value="ADMIN">Admin</option>
+          </select>
+          <select class="select-filtro" id="filtroEstado" onchange="filtrarTabla()">
+            <option value="">Todos los estados</option>
+            <option value="ACTIVO">Activo</option>
+            <option value="INACTIVO">Inactivo</option>
+            <option value="SUSPENDIDO">Suspendido</option>
+          </select>
+        </div>
+
+        <!-- Tabla -->
+        <div class="tabla-wrapper">
+          <table id="tablaUsuarios">
+            <thead>
+              <tr>
+                <th>Usuario</th>
+                <th>Rol</th>
+                <th>Zona asignada</th>
+                <th>Visitas</th>
+                <th>Realizadas</th>
+                <th>Alumnos</th>
+                <th>Estado</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr th:each="u : ${usuarios}"
+                  th:data-rol="${u.rol}"
+                  th:data-estado="${u.estado.name()}">
+                <td>
+                  <div style="display:flex;align-items:center;gap:10px;">
+                    <div class="emp-avatar" th:text="${u.nombre.substring(0,2).toUpperCase()}">AB</div>
+                    <div>
+                      <div style="font-weight:600;" th:text="${u.nombre}">Nombre</div>
+                      <div style="font-size:11px;color:#94A3B8;">
+                        <span th:text="${u.email}">email</span>
+                        <span th:if="${u.codigo != null}" style="font-family:'Space Grotesk',monospace;color:#CBD5E1;"> · </span>
+                        <span th:if="${u.codigo != null}" style="font-family:'Space Grotesk',monospace;" th:text="${u.codigo}">E30001</span>
+                      </div>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <span th:if="${u.rol == 'PROMOTOR'}" class="badge badge-promotor">Promotor</span>
+                  <span th:if="${u.rol == 'SUPERVISOR'}" class="badge badge-supervisor">Supervisor</span>
+                  <span th:if="${u.rol == 'ADMIN'}" class="badge" style="background:#FEF3C7;color:#92400E;">Admin</span>
+                </td>
+                <td th:text="${u.zona}">Zona</td>
+                <td>
+                  <span style="font-weight:700;" th:text="${u.visitas}">0</span>
+                </td>
+                <td>
+                  <span style="font-weight:600;color:#16A34A;" th:text="${u.realizadas}">0</span>
+                </td>
+                <td>
+                  <span style="font-weight:600;color:#2563EB;" th:text="${u.alumnos}">0</span>
+                </td>
+                <td>
+                  <!-- Cambio de estado inline: el select envía el form al cambiar -->
+                  <form th:action="@{/usuarios/{id}/estado(id=${u.id})}" method="post" style="margin:0;">
+                    <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                    <select name="estado" class="estado-select"
+                            th:classappend="${u.estado.name().toLowerCase()}"
+                            onchange="this.form.submit()">
+                      <option value="ACTIVO"     th:selected="${u.estado.name() == 'ACTIVO'}">● Activo</option>
+                      <option value="INACTIVO"   th:selected="${u.estado.name() == 'INACTIVO'}">● Inactivo</option>
+                      <option value="SUSPENDIDO" th:selected="${u.estado.name() == 'SUSPENDIDO'}">● Suspendido</option>
+                    </select>
+                  </form>
+                </td>
+                <td>
+                  <div style="display:flex;gap:6px;">
+                    <button type="button" class="btn-icon" title="Editar"
+                      th:data-id="${u.id}"
+                      th:data-nombre="${u.nombre}"
+                      th:data-email="${u.email}"
+                      th:data-zona="${u.zona != null ? u.zona : ''}"
+                      th:data-rol="${u.rol}"
+                      onclick="abrirEdicion(this)">
+                      <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+                        <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+                      </svg>
+                    </button>
+                    <form th:action="@{/usuarios/{id}/eliminar(id=${u.id})}" method="post"
+                          th:data-nombre="${u.nombre}"
+                          onsubmit="return confirm('¿Eliminar a ' + this.dataset.nombre + '? Esta acción no se puede deshacer.')">
+                      <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                      <button type="submit" class="btn-icon danger" title="Eliminar">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                          <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+                        </svg>
+                      </button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+              <tr th:if="${#lists.isEmpty(usuarios)}">
+                <td colspan="8" style="text-align:center;color:#94A3B8;padding:30px;">
+                  Sin usuarios registrados
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Panel lateral: Crear / Editar usuario -->
+<div class="panel-overlay" id="panelOverlay" onclick="cerrarSiFuera(event)">
+  <div class="panel-lateral">
+    <div class="panel-header">
+      <span class="panel-title" id="panelTitulo">Nuevo usuario</span>
+      <button class="btn-cerrar" onclick="cerrarPanel()">
+        <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+
+    <form id="usuarioForm" th:action="@{/usuarios}" method="post">
+      <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+
+      <div class="form-group">
+        <label class="form-label">Nombre completo *</label>
+        <input type="text" name="nombre" class="form-input" placeholder="Juan Pérez Torres" required/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Correo institucional *</label>
+        <input type="email" name="email" class="form-input" placeholder="j.perez@utp.edu.pe" required/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Contraseña</label>
+        <input type="password" name="password" class="form-input" id="inputPassword" placeholder="••••••"/>
+        <div class="form-hint" id="passwordHint">Si la dejas vacía se usará "123" por defecto.</div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Zona asignada *</label>
+        <select name="zona" class="form-input" required>
+          <option value="">Selecciona un distrito...</option>
+          <option th:each="d : ${distritosLima}" th:value="${d}" th:text="${d}">Distrito</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Rol *</label>
+        <select name="rol" class="form-select" required>
+          <option value="PROMOTOR" selected>Promotor</option>
+          <option value="SUPERVISOR">Supervisor</option>
+        </select>
+      </div>
+
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary" style="flex:1;" id="btnGuardar">Crear usuario</button>
+        <button type="button" class="btn btn-secondary" onclick="cerrarPanel()">Cancelar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+// ── Panel crear / editar ──
+function abrirPanel() {
+  const form = document.getElementById('usuarioForm');
+  form.reset();
+  form.action = '/usuarios';
+  document.getElementById('panelTitulo').textContent  = 'Nuevo usuario';
+  document.getElementById('btnGuardar').textContent   = 'Crear usuario';
+  document.getElementById('passwordHint').textContent = 'Si la dejas vacía se usará "123" por defecto.';
+  document.getElementById('panelOverlay').classList.add('open');
+}
+
+// Selecciona la zona en el dropdown; si es un valor legado fuera de la lista
+// canónica, lo añade como opción temporal para no perderlo al editar.
+function seleccionarZona(select, valor) {
+  if (!select) return;
+  if (valor && !Array.from(select.options).some(o => o.value === valor)) {
+    select.add(new Option(valor, valor));
+  }
+  select.value = valor;
+}
+function abrirEdicion(btn) {
+  const d = btn.dataset;
+  const form = document.getElementById('usuarioForm');
+  form.reset();
+  form.action = '/usuarios/' + d.id + '/editar';
+
+  form.querySelector('[name="nombre"]').value = d.nombre || '';
+  form.querySelector('[name="email"]').value  = d.email  || '';
+  seleccionarZona(form.querySelector('[name="zona"]'), d.zona || '');
+  form.querySelector('[name="rol"]').value    = d.rol    || 'PROMOTOR';
+
+  document.getElementById('panelTitulo').textContent  = 'Editar usuario';
+  document.getElementById('btnGuardar').textContent   = 'Guardar cambios';
+  document.getElementById('passwordHint').textContent = 'Déjala vacía para mantener la contraseña actual.';
+  document.getElementById('panelOverlay').classList.add('open');
+}
+
+function cerrarPanel() {
+  document.getElementById('panelOverlay').classList.remove('open');
+}
+function cerrarSiFuera(e) {
+  if (e.target === document.getElementById('panelOverlay')) cerrarPanel();
+}
+
+// ── Filtros combinados: texto + rol + estado ──
+function filtrarTabla() {
+  const q      = document.getElementById('searchInput').value.toLowerCase();
+  const rol    = document.getElementById('filtroRol').value;
+  const estado = document.getElementById('filtroEstado').value;
+
+  document.querySelectorAll('#tablaUsuarios tbody tr[data-rol]').forEach(row => {
+    const okQ = !q      || row.innerText.toLowerCase().includes(q);
+    const okR = !rol    || row.dataset.rol === rol;
+    const okE = !estado || row.dataset.estado === estado;
+    row.style.display = okQ && okR && okE ? '' : 'none';
+  });
+}
+</script>
+</body>
+</html>

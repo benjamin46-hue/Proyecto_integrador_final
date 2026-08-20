@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="es">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>UTP+ | Historial</title>
+  <link rel="stylesheet" th:href="@{/css/style.css}"/>
+  <style>
+    .filtros-card {
+      background: white; border: 1px solid var(--gris-borde); border-radius: var(--radio);
+      padding: 14px 18px; box-shadow: var(--sombra); margin-bottom: 20px;
+      display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap;
+    }
+    .filtro-item { display: flex; flex-direction: column; gap: 5px; }
+    .filtro-item label { font-size: 11px; font-weight: 600; color: var(--gris-texto); }
+    .filtros-card .spacer { flex: 1; }
+
+    .fecha-cell { line-height: 1.4; }
+    .fecha-dia  { font-weight: 600; font-size: 13px; }
+    .fecha-hora { font-size: 11px; color: var(--gris-texto); }
+
+    .tipo-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+    .tipo-ico {
+      width: 26px; height: 26px; border-radius: 7px;
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .ico-verde  { background: #DCFCE7; color: #16A34A; }
+    .ico-azul   { background: #DBEAFE; color: #2563EB; }
+    .ico-morado { background: #EDE9FE; color: #7C3AED; }
+    .ico-rojo   { background: #FEE2E2; color: #DC2626; }
+    .ico-gris   { background: var(--gris-claro); color: var(--gris-texto); }
+
+    /* Paginación */
+    .paginacion {
+      display: flex; justify-content: center; align-items: center; gap: 6px;
+      padding: 16px;
+    }
+    .pag-btn {
+      min-width: 30px; height: 30px; padding: 0 8px;
+      border: 1px solid var(--gris-borde); border-radius: 7px; background: white;
+      font-size: 12px; font-weight: 600; color: var(--texto-dark); cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-family: 'DM Sans', sans-serif; transition: all .15s;
+    }
+    .pag-btn:hover { background: var(--gris-claro); }
+    .pag-btn.activa { background: var(--rojo); border-color: var(--rojo); color: white; }
+    .pag-btn:disabled { opacity: .4; cursor: default; }
+    .pag-dots { color: var(--gris-texto); font-size: 12px; padding: 0 2px; }
+  </style>
+</head>
+<body>
+
+<div th:replace="~{fragments/layout :: sidebar('historial')}"></div>
+
+<div class="main">
+  <div th:replace="~{fragments/layout :: topbar('Historial')}"></div>
+
+  <div class="page-content">
+
+    <!-- ===== FILTROS ===== -->
+    <div class="filtros-card">
+      <div class="filtro-item">
+        <label>Rango de fechas</label>
+        <input type="date" class="form-control" id="fDesde" onchange="filtrarHistorial()"/>
+      </div>
+      <div class="filtro-item">
+        <label>&nbsp;</label>
+        <input type="date" class="form-control" id="fHasta" onchange="filtrarHistorial()"/>
+      </div>
+      <div class="filtro-item">
+        <label>Tipo de actividad</label>
+        <select class="select-filtro" id="fTipo" onchange="filtrarHistorial()">
+          <option value="">Todos</option>
+          <option value="Visita realizada">Visita realizada</option>
+          <option value="Visita programada">Visita programada</option>
+          <option value="Evidencia capturada">Evidencia capturada</option>
+          <option value="Visita cancelada">Visita cancelada</option>
+        </select>
+      </div>
+      <div class="filtro-item">
+        <label>Institución</label>
+        <select class="select-filtro" id="fInstitucion" onchange="filtrarHistorial()">
+          <option value="">Todas</option>
+        </select>
+      </div>
+      <div class="spacer"></div>
+      <button class="btn btn-primary" onclick="filtrarHistorial()">
+        <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        </svg>
+        Buscar
+      </button>
+    </div>
+
+    <!-- ===== TABLA HISTORIAL ===== -->
+    <div class="card">
+      <div class="card-header" style="padding:12px 18px;display:flex;justify-content:space-between;align-items:center;">
+        <span style="font-size:13px;font-weight:600;color:var(--texto-dark);">Actividades</span>
+        <button class="btn btn-outline" onclick="exportarCSV()">
+          <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          Exportar CSV
+        </button>
+      </div>
+      <div class="tabla-wrapper">
+        <table id="tablaHistorial">
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>Tipo de actividad</th>
+              <th>Institución</th>
+              <th>Promotor</th>
+              <th>Detalle</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="v : ${visitas}"
+                th:attr="data-fecha=${v.fechaProgramada},
+                         data-hora=${v.horaEstimada != null ? #temporals.format(v.horaEstimada, 'HH:mm') : ''},
+                         data-promotor=${v.empleadoNombre != null ? v.empleadoNombre : ''},
+                         data-estado=${v.estado.name()},
+                         data-tipo=${v.estado.name() == 'VERIFICADA' or v.estado.name() == 'REALIZADA' ? 'Visita realizada' :
+                                     (v.estado.name() == 'CANCELADA' ? 'Visita cancelada' : 'Visita programada')},
+                         data-institucion=${v.colegioDestino}">
+              <td>
+                <div class="fecha-cell">
+                  <div class="fecha-dia" th:text="${#temporals.format(v.fechaProgramada, 'dd/MM/yyyy')}">25/05/2025</div>
+                  <div class="fecha-hora" th:text="${v.horaEstimada != null ? #temporals.format(v.horaEstimada, 'hh:mm a') : '—'}">10:30 AM</div>
+                </div>
+              </td>
+              <td>
+                <span class="tipo-badge" th:switch="${v.estado.name()}">
+                  <span th:case="'VERIFICADA'" style="display:inline-flex;align-items:center;gap:6px;">
+                    <span class="tipo-ico ico-verde">
+                      <svg width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                    </span> Visita realizada
+                  </span>
+                  <span th:case="'REALIZADA'" style="display:inline-flex;align-items:center;gap:6px;">
+                    <span class="tipo-ico ico-verde">
+                      <svg width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                    </span> Visita realizada
+                  </span>
+                  <span th:case="'PENDIENTE'" style="display:inline-flex;align-items:center;gap:6px;">
+                    <span class="tipo-ico ico-azul">
+                      <svg width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                    </span> Visita programada
+                  </span>
+                  <span th:case="'CANCELADA'" style="display:inline-flex;align-items:center;gap:6px;">
+                    <span class="tipo-ico ico-rojo">
+                      <svg width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                    </span> Visita cancelada
+                  </span>
+                </span>
+              </td>
+              <td style="font-weight:500;" th:text="${v.colegioDestino}">I.E. San Martín de Porres</td>
+              <td th:text="${v.empleadoNombre != null ? v.empleadoNombre : '—'}">Promotor</td>
+              <td>
+                <button class="btn-icon" title="Ver detalle" onclick="verDetalle(this)">
+                  <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
+                  </svg>
+                </button>
+              </td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(visitas)}">
+              <td colspan="5" style="text-align:center;color:#94A3B8;padding:30px;">Sin actividades registradas</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- ===== PAGINACIÓN ===== -->
+      <div class="paginacion" id="paginacion"></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  const POR_PAGINA = 10;
+  let paginaActual = 1;
+
+  const filas = () => [...document.querySelectorAll('#tablaHistorial tbody tr')].filter(r => r.cells.length === 5);
+
+  function filasVisibles() {
+    const desde = document.getElementById('fDesde').value;
+    const hasta = document.getElementById('fHasta').value;
+    const tipo = document.getElementById('fTipo').value;
+    const inst = document.getElementById('fInstitucion').value;
+
+    return filas().filter(r => {
+      const f = r.dataset.fecha || '';
+      if (desde && f < desde) return false;
+      if (hasta && f > hasta) return false;
+      if (tipo && r.dataset.tipo !== tipo) return false;
+      if (inst && r.dataset.institucion !== inst) return false;
+      return true;
+    });
+  }
+
+  function render() {
+    const visibles = filasVisibles();
+    const totalPag = Math.max(1, Math.ceil(visibles.length / POR_PAGINA));
+    if (paginaActual > totalPag) paginaActual = totalPag;
+
+    filas().forEach(r => r.style.display = 'none');
+    visibles.slice((paginaActual - 1) * POR_PAGINA, paginaActual * POR_PAGINA)
+            .forEach(r => r.style.display = '');
+
+    // Paginación
+    const cont = document.getElementById('paginacion');
+    cont.innerHTML = '';
+    const btn = (txt, pag, opts = {}) => {
+      const b = document.createElement('button');
+      b.className = 'pag-btn' + (opts.activa ? ' activa' : '');
+      b.textContent = txt;
+      b.disabled = !!opts.disabled;
+      b.onclick = () => { paginaActual = pag; render(); };
+      cont.appendChild(b);
+    };
+
+    btn('«', paginaActual - 1, { disabled: paginaActual === 1 });
+    for (let p = 1; p <= totalPag; p++) {
+      if (p === 1 || p === totalPag || Math.abs(p - paginaActual) <= 1) {
+        btn(p, p, { activa: p === paginaActual });
+      } else if (Math.abs(p - paginaActual) === 2) {
+        const d = document.createElement('span');
+        d.className = 'pag-dots'; d.textContent = '…';
+        cont.appendChild(d);
+      }
+    }
+    btn('»', paginaActual + 1, { disabled: paginaActual === totalPag });
+  }
+
+  function filtrarHistorial() { paginaActual = 1; render(); }
+
+  // Poblar filtro institución
+  const instituciones = [...new Set(filas().map(r => r.dataset.institucion).filter(Boolean))];
+  const sel = document.getElementById('fInstitucion');
+  instituciones.forEach(i => {
+    const o = document.createElement('option');
+    o.value = i; o.textContent = i;
+    sel.appendChild(o);
+  });
+
+  render();
+
+  function exportarCSV() {
+    const cabecera = ['Fecha','Hora','Tipo de actividad','Institución','Promotor'];
+    const filas = [cabecera.map(h => '"' + h + '"').join(',')];
+    filasVisibles().forEach(tr => {
+      const d = tr.dataset;
+      const celdas = tr.querySelectorAll('td');
+      if (celdas.length < 5) return;
+      const fila = [
+        d.fecha || '',
+        d.hora  || '',
+        d.tipo  || celdas[1].innerText.trim(),
+        d.institucion || celdas[2].innerText.trim(),
+        d.promotor    || celdas[3].innerText.trim()
+      ];
+      filas.push(fila.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(','));
+    });
+    const blob = new Blob(['﻿' + filas.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'historial_utp.csv';
+    a.click();
+  }
+
+  function verDetalle(btn) {
+    const tr = btn.closest('tr');
+    const d = tr.dataset;
+    const COLOR = { 'Visita realizada':'#16A34A', 'Visita programada':'#2563EB', 'Visita cancelada':'#DC2626' };
+    const color = COLOR[d.tipo] || '#94A3B8';
+    document.getElementById('hdTitulo').textContent = d.tipo || 'Detalle de actividad';
+    document.getElementById('hdContenido').innerHTML =
+      '<div style="display:grid;gap:14px;font-size:13px;">' +
+      '<div style="display:flex;gap:10px;"><span style="min-width:90px;color:#64748B;font-weight:600;">Institución</span><span style="font-weight:600;">' + (d.institucion || '—') + '</span></div>' +
+      '<div style="display:flex;gap:10px;"><span style="min-width:90px;color:#64748B;font-weight:600;">Promotor</span><span>' + (d.promotor || '—') + '</span></div>' +
+      '<div style="display:flex;gap:10px;"><span style="min-width:90px;color:#64748B;font-weight:600;">Fecha</span><span>' + (d.fecha || '—') + '</span></div>' +
+      '<div style="display:flex;gap:10px;"><span style="min-width:90px;color:#64748B;font-weight:600;">Hora</span><span>' + (d.hora || '—') + '</span></div>' +
+      '<div style="display:flex;gap:10px;"><span style="min-width:90px;color:#64748B;font-weight:600;">Actividad</span><span style="font-weight:700;color:' + color + ';">' + (d.tipo || '—') + '</span></div>' +
+      '</div>';
+    document.getElementById('hdOverlay').style.display = 'flex';
+  }
+
+  function cerrarDetalle() { document.getElementById('hdOverlay').style.display = 'none'; }
+
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') cerrarDetalle(); });
+</script>
+
+<!-- Modal: detalle de actividad del historial -->
+<div id="hdOverlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:400;align-items:center;justify-content:center;"
+     onclick="if(event.target===this)cerrarDetalle()">
+  <div style="background:white;border-radius:12px;padding:24px 28px;width:420px;max-width:95vw;box-shadow:0 8px 32px rgba(0,0,0,.2);">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
+      <span id="hdTitulo" style="font-size:15px;font-weight:700;color:#1e293b;"></span>
+      <button onclick="cerrarDetalle()"
+              style="border:none;background:#F1F5F9;border-radius:6px;width:28px;height:28px;cursor:pointer;font-size:14px;color:#64748B;display:flex;align-items:center;justify-content:center;">✕</button>
+    </div>
+    <div id="hdContenido"></div>
+  </div>
+</div>
+</body>
+</html>

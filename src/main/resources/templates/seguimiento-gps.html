@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="es">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>UTP+ | Mapa de cobertura</title>
+  <link rel="stylesheet" th:href="@{/css/style.css}"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <style>
+    .gps-layout { display:grid; grid-template-columns:330px 1fr; gap:16px; height:calc(100vh - 110px); }
+
+    /* ── Panel izquierdo ── */
+    .lado-panel { background:white; border:1px solid var(--gris-borde); border-radius:var(--radio);
+                  box-shadow:var(--sombra); display:flex; flex-direction:column; overflow:hidden; }
+
+    .tabs { display:flex; border-bottom:1px solid var(--gris-borde); }
+    .tab { flex:1; padding:12px 8px; text-align:center; font-size:12px; font-weight:700;
+           color:var(--gris-texto); cursor:pointer; border-bottom:2px solid transparent;
+           background:none; border-top:none; border-left:none; border-right:none; font-family:inherit; }
+    .tab.active { color:var(--color-primario,#C8102E); border-bottom-color:var(--color-primario,#C8102E); }
+    .tab:hover:not(.active) { background:#F8FAFC; }
+
+    .filtros-gps { padding:10px 12px; border-bottom:1px solid var(--gris-borde); display:flex; flex-direction:column; gap:8px; }
+    .filtros-gps input, .filtros-gps select {
+      width:100%; height:32px; padding:0 10px; border:1px solid var(--gris-borde);
+      border-radius:7px; font-size:12px; background:white; color:var(--color-texto); outline:none;
+    }
+    .filtros-gps input:focus, .filtros-gps select:focus { border-color:var(--color-primario,#C8102E); }
+    .filtros-fila { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+
+    .lista { flex:1; overflow-y:auto; padding:8px; }
+
+    /* tarjeta colegio */
+    .col-item { padding:11px 12px; border-radius:8px; cursor:pointer; transition:background .15s;
+                border-bottom:1px solid #F1F5F9; }
+    .col-item:hover { background:#F8FAFC; }
+    .col-item:last-child { border-bottom:none; }
+    .col-top { display:flex; align-items:center; gap:8px; }
+    .col-dot { width:10px; height:10px; border-radius:3px; flex-shrink:0; }
+    .col-nombre { font-size:13px; font-weight:600; flex:1; line-height:1.3; }
+    .col-meta { font-size:11px; color:var(--gris-texto); line-height:1.7; padding-left:18px; margin-top:3px; }
+    .chip-sin-ubicar { font-size:10px; font-weight:700; background:#FEF3C7; color:#92400E;
+                       border-radius:4px; padding:1px 6px; flex-shrink:0; }
+
+    /* tarjeta promotor */
+    .prom-item { padding:11px 12px; border-radius:8px; cursor:pointer; transition:background .15s;
+                 border-bottom:1px solid #F1F5F9; }
+    .prom-item:hover { background:#F8FAFC; }
+    .prom-top { display:flex; align-items:center; gap:8px; }
+    .prom-dot { width:9px; height:9px; border-radius:50%; flex-shrink:0; }
+    .prom-nombre { font-size:13px; font-weight:600; flex:1; }
+    .prom-meta { font-size:11px; color:var(--gris-texto); line-height:1.7; padding-left:17px; margin-top:2px; }
+
+    /* colores actividad colegio */
+    .act-PROGRAMADA { background:#2563EB; }
+    .act-RECIENTE   { background:#16A34A; }
+    .act-ANTIGUA    { background:#D97706; }
+    .act-NUNCA      { background:#DC2626; }
+    .act-INACTIVO   { background:#94A3B8; }
+
+    /* colores estado promotor */
+    .est-EN_CAMPO { background:#16A34A; box-shadow:0 0 0 3px rgba(22,163,74,.18); }
+    .est-RETRASO  { background:#D97706; box-shadow:0 0 0 3px rgba(217,119,6,.18); }
+    .est-SIN_GPS  { background:#DC2626; box-shadow:0 0 0 3px rgba(220,38,38,.18); }
+    .est-INACTIVO { background:#94A3B8; }
+
+    .aviso-sin-ubicar { margin:8px; padding:9px 12px; background:#FFFBEB; border:1px solid #FDE68A;
+                        border-radius:8px; font-size:11px; color:#92400E; line-height:1.5; }
+    .aviso-sin-ubicar a { color:#92400E; font-weight:700; }
+
+    /* ── Mapa ── */
+    .mapa-panel { background:white; border:1px solid var(--gris-borde); border-radius:var(--radio);
+                  box-shadow:var(--sombra); overflow:hidden; display:flex; flex-direction:column; }
+    #mapaGps { flex:1; min-height:400px; }
+    .mapa-leyenda { padding:9px 16px; border-top:1px solid var(--gris-borde); display:flex;
+                    gap:14px; font-size:11px; color:var(--gris-texto); flex-wrap:wrap; align-items:center; }
+    .mapa-leyenda .ley-dot  { display:inline-block; width:9px; height:9px; border-radius:3px; margin-right:5px; vertical-align:-1px; }
+    .mapa-leyenda .ley-circ { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; vertical-align:-1px; }
+
+    /* popup */
+    .pop-colegio { font-size:12px; line-height:1.55; min-width:200px; }
+    .pop-colegio b { font-size:13px; }
+    .pop-linea { margin-top:6px; padding-top:6px; border-top:1px solid #F1F5F9; }
+    .pop-btn { display:inline-block; margin-top:8px; padding:6px 12px; border-radius:6px;
+               background:#C8102E; color:white !important; font-size:11px; font-weight:700;
+               text-decoration:none; }
+    .pop-btn:hover { background:#A50D26; }
+
+    .vacio { padding:24px; text-align:center; color:#94A3B8; font-size:12px; }
+  </style>
+</head>
+<body>
+
+<div th:replace="~{fragments/layout :: sidebar('seguimiento-gps')}"></div>
+
+<div class="main">
+  <div th:replace="~{fragments/layout :: topbar('Mapa de cobertura')}"></div>
+
+  <div class="page-content">
+    <div class="gps-layout">
+
+      <!-- ===== PANEL IZQUIERDO ===== -->
+      <div class="lado-panel">
+        <div class="tabs">
+          <button type="button" class="tab active" id="tabColegios" onclick="cambiarTab('colegios')">
+            🏫 Colegios (<span th:text="${#lists.size(colegiosMapa)}">0</span>)
+          </button>
+          <button type="button" class="tab" id="tabPromotores" onclick="cambiarTab('promotores')">
+            👥 Promotores (<span id="cntProm" th:text="${#lists.size(ubicaciones)}">0</span>)
+          </button>
+        </div>
+
+        <!-- filtros (solo pestaña colegios) -->
+        <div class="filtros-gps" id="filtrosColegios">
+          <input type="text" id="buscaCol" placeholder="Buscar colegio, distrito o contacto..." onkeyup="filtrarColegios()"/>
+          <div class="filtros-fila">
+            <select id="filtroDistrito" onchange="filtrarColegios()">
+              <option value="">Todos los distritos</option>
+              <option th:each="d : ${distritos}" th:value="${d}" th:text="${d}">Distrito</option>
+            </select>
+            <select id="filtroActividad" onchange="filtrarColegios()">
+              <option value="">Toda actividad</option>
+              <option value="PROGRAMADA">Visita programada</option>
+              <option value="RECIENTE">Visitado ≤ 30 días</option>
+              <option value="ANTIGUA">Visitado hace +30 días</option>
+              <option value="NUNCA">Nunca visitado</option>
+              <option value="INACTIVO">Inactivo</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- lista colegios -->
+        <div class="lista" id="listaColegios">
+          <div th:each="c : ${colegiosMapa}" class="col-item"
+               th:attr="data-lat=${c.latitud}, data-lng=${c.longitud},
+                        data-nombre=${c.nombre},
+                        data-direccion=${c.direccion != null ? c.direccion : ''},
+                        data-distrito=${c.distrito != null ? c.distrito : ''},
+                        data-contacto=${c.contacto != null ? c.contacto : ''},
+                        data-telefono=${c.telefono != null ? c.telefono : ''},
+                        data-actividad=${c.actividad},
+                        data-proxima=${c.proximaVisita != null ? c.proximaVisita : ''},
+                        data-ultima=${c.ultimaVisita != null ? c.ultimaVisita : ''},
+                        data-alumnos=${c.alumnos},
+                        data-visitas=${c.visitasRealizadas}"
+               onclick="centrarColegio(this)">
+            <div class="col-top">
+              <span class="col-dot" th:classappend="'act-' + ${c.actividad}"></span>
+              <span class="col-nombre" th:text="${c.nombre}">Colegio</span>
+              <span class="chip-sin-ubicar" th:if="${c.latitud == null}">Sin ubicar</span>
+            </div>
+            <div class="col-meta">
+              <div th:text="${c.distrito != null ? c.distrito : '—'}">Distrito</div>
+              <div th:if="${c.proximaVisita != null}">📅 Próxima: <span th:text="${c.proximaVisita}">—</span></div>
+              <div th:if="${c.proximaVisita == null and c.ultimaVisita != null}">✅ Última visita: <span th:text="${c.ultimaVisita}">—</span></div>
+              <div th:if="${c.proximaVisita == null and c.ultimaVisita == null and c.actividad != 'INACTIVO'}">Sin visitas registradas</div>
+              <div>🎓 <span th:text="${c.alumnos}">0</span> alumno(s) captado(s)</div>
+            </div>
+          </div>
+
+          <div th:if="${#lists.isEmpty(colegiosMapa)}" class="vacio">Sin instituciones registradas</div>
+
+          <div class="aviso-sin-ubicar" th:if="${sinUbicar > 0}">
+            ⚠ <span th:text="${sinUbicar}">0</span> colegio(s) sin ubicación en el mapa.
+            <a th:href="@{/instituciones}">Ubícalos en Instituciones →</a>
+          </div>
+        </div>
+
+        <!-- lista promotores (oculta al inicio) -->
+        <div class="lista" id="listaPromotores" style="display:none;">
+          <div th:each="u : ${ubicaciones}" class="prom-item"
+               th:attr="data-lat=${u.latitud}, data-lng=${u.longitud},
+                        data-nombre=${u.nombre},
+                        data-zona=${u.zona != null ? u.zona : ''},
+                        data-estado=${u.estado.name()},
+                        data-hace=${u.ultimaActualizacion},
+                        data-ubicado=${u.ubicado}"
+               onclick="centrarPromotor(this)">
+            <div class="prom-top">
+              <span class="prom-dot" th:classappend="'est-' + ${u.estado.name()}"></span>
+              <span class="prom-nombre" th:text="${u.nombre}">Promotor</span>
+              <span class="chip-sin-ubicar" th:unless="${u.ubicado}">Sin ubicación</span>
+            </div>
+            <div class="prom-meta">
+              <div th:switch="${u.estado.name()}">
+                <span th:case="'EN_CAMPO'">En campo (activo)</span>
+                <span th:case="'RETRASO'">Señal intermitente</span>
+                <span th:case="'SIN_GPS'">Sin señal</span>
+                <span th:case="*" th:text="${u.ubicado ? 'Sin actividad' : 'Aún no comparte GPS'}">Sin actividad</span>
+              </div>
+              <div>Zona: <span th:text="${u.zona != null ? u.zona : '—'}">—</span></div>
+              <div>Último reporte: <span th:text="${u.ultimaActualizacion}">—</span></div>
+            </div>
+          </div>
+          <div th:if="${#lists.isEmpty(ubicaciones)}" class="vacio">No hay promotores activos registrados</div>
+          <div class="aviso-sin-ubicar" th:if="${promSinUbicacion > 0}">
+            ⚠ <span th:text="${promSinUbicacion}">0</span> promotor(es) activos aún no comparten su ubicación GPS.
+            Aparecen en la lista pero no en el mapa hasta su primer reporte.
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== MAPA ===== -->
+      <div class="mapa-panel">
+        <div id="mapaGps"></div>
+        <div class="mapa-leyenda" id="leyendaColegios">
+          <span><span class="ley-dot act-PROGRAMADA"></span>Visita programada</span>
+          <span><span class="ley-dot act-RECIENTE"></span>Visitado ≤ 30 días</span>
+          <span><span class="ley-dot act-ANTIGUA"></span>Visitado hace +30 días</span>
+          <span><span class="ley-dot act-NUNCA"></span>Nunca visitado</span>
+          <span><span class="ley-dot act-INACTIVO"></span>Inactivo</span>
+        </div>
+        <div class="mapa-leyenda" id="leyendaPromotores" style="display:none;">
+          <span><span class="ley-circ est-EN_CAMPO"></span>En campo</span>
+          <span><span class="ley-circ est-RETRASO"></span>Señal intermitente</span>
+          <span><span class="ley-circ est-SIN_GPS"></span>Sin señal</span>
+          <span><span class="ley-circ est-INACTIVO"></span>Sin actividad</span>
+          <span style="margin-left:auto; font-style:italic;">Se actualiza cada 30 s</span>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  const COLOR_ACT = { PROGRAMADA:'#2563EB', RECIENTE:'#16A34A', ANTIGUA:'#D97706', NUNCA:'#DC2626', INACTIVO:'#94A3B8' };
+  const COLOR_EST = { EN_CAMPO:'#16A34A', RETRASO:'#D97706', SIN_GPS:'#DC2626', INACTIVO:'#94A3B8' };
+  const TXT_EST   = { EN_CAMPO:'En campo (activo)', RETRASO:'Señal intermitente', SIN_GPS:'Sin señal', INACTIVO:'Sin actividad' };
+
+  const map = L.map('mapaGps', { zoomControl:true, attributionControl:false }).setView([-12.11, -76.99], 12);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18 }).addTo(map);
+
+  // ── icono colegio: cuadrado redondeado con edificio blanco ──
+  function iconoColegio(color) {
+    const svg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.4">' +
+                '<path stroke-linecap="round" stroke-linejoin="round" d="M3 21h18M3 10h18M3 7l9-4 9 4M6 10v11M18 10v11M12 10v11"/></svg>';
+    return L.divIcon({
+      className: '',
+      html: '<div style="width:26px;height:26px;border-radius:8px;background:' + color +
+            ';border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;">' + svg + '</div>',
+      iconSize: [26, 26], iconAnchor: [13, 13], popupAnchor: [0, -16]
+    });
+  }
+
+  // ── icono promotor: punto con halo ──
+  function iconoPromotor(color) {
+    return L.divIcon({
+      className: '',
+      html: '<div style="width:14px;height:14px;border-radius:50%;background:' + color +
+            ';border:2px solid #fff;box-shadow:0 0 0 4px ' + color + '44,0 2px 6px rgba(0,0,0,.3);"></div>',
+      iconSize: [14, 14], iconAnchor: [7, 7], popupAnchor: [0, -10]
+    });
+  }
+
+  // ════ CAPA COLEGIOS ════
+  const marcadoresColegio = {};   // nombre → marker
+  const bounds = [];
+
+  function popupColegio(d) {
+    let html = '<div class="pop-colegio"><b>' + d.nombre + '</b><br>' +
+               '<small>' + (d.direccion || 'Sin dirección') + (d.distrito ? ' · ' + d.distrito : '') + '</small>';
+    if (d.contacto) html += '<br><small>👤 ' + d.contacto + (d.telefono ? ' · ' + d.telefono : '') + '</small>';
+    html += '<div class="pop-linea">';
+    html += d.proxima ? '📅 Próxima visita: <b>' + d.proxima + '</b><br>' : '';
+    html += d.ultima  ? '✅ Última visita: ' + d.ultima + '<br>' : (d.proxima ? '' : '🚫 Nunca visitado<br>');
+    html += '🎓 Alumnos captados: <b>' + d.alumnos + '</b> · Visitas realizadas: ' + d.visitas;
+    html += '</div>';
+    html += '<a class="pop-btn" href="/registrar-visita?colegio=' + encodeURIComponent(d.nombre) + '">+ Programar visita</a>';
+    html += '</div>';
+    return html;
+  }
+
+  document.querySelectorAll('#listaColegios .col-item').forEach(el => {
+    const lat = parseFloat(el.dataset.lat), lng = parseFloat(el.dataset.lng);
+    if (isNaN(lat) || isNaN(lng)) return; // sin ubicar: aparece en la lista pero no en el mapa
+    const m = L.marker([lat, lng], { icon: iconoColegio(COLOR_ACT[el.dataset.actividad] || '#94A3B8') })
+      .addTo(map)
+      .bindPopup(popupColegio(el.dataset));
+    marcadoresColegio[el.dataset.nombre] = m;
+    bounds.push([lat, lng]);
+  });
+
+  if (bounds.length) map.fitBounds(bounds, { padding: [40, 40] });
+
+  function centrarColegio(el) {
+    const lat = parseFloat(el.dataset.lat), lng = parseFloat(el.dataset.lng);
+    if (isNaN(lat) || isNaN(lng)) return; // sin coordenadas
+    map.setView([lat, lng], 15, { animate: true });
+    const m = marcadoresColegio[el.dataset.nombre];
+    if (m) m.openPopup();
+  }
+
+  function filtrarColegios() {
+    const q   = document.getElementById('buscaCol').value.toLowerCase();
+    const dis = document.getElementById('filtroDistrito').value;
+    const act = document.getElementById('filtroActividad').value;
+    document.querySelectorAll('#listaColegios .col-item').forEach(el => {
+      const texto = (el.dataset.nombre + ' ' + el.dataset.distrito + ' ' + el.dataset.contacto).toLowerCase();
+      const ok = (!q || texto.includes(q)) &&
+                 (!dis || el.dataset.distrito === dis) &&
+                 (!act || el.dataset.actividad === act);
+      el.style.display = ok ? '' : 'none';
+      const m = marcadoresColegio[el.dataset.nombre];
+      if (m) { if (ok) { m.addTo(map); } else { map.removeLayer(m); } }
+    });
+  }
+
+  // ════ CAPA PROMOTORES (toggle por pestaña + sondeo cada 30 s) ════
+  const capaPromotores = L.layerGroup();
+  let promotoresVisibles = false;
+
+  function leerPromotoresIniciales() {
+    const arr = [];
+    document.querySelectorAll('#listaPromotores .prom-item').forEach(el => {
+      arr.push({ nombre: el.dataset.nombre, lat: parseFloat(el.dataset.lat), lng: parseFloat(el.dataset.lng),
+                 zona: el.dataset.zona, estado: el.dataset.estado, hace: el.dataset.hace });
+    });
+    return arr;
+  }
+
+  function renderPromotoresMapa(lista) {
+    capaPromotores.clearLayers();
+    lista.forEach(p => {
+      // Number.isFinite rechaza null (sin GPS) y NaN; isNaN(null) daría false por error
+      if (!Number.isFinite(p.lat) || !Number.isFinite(p.lng)) return;
+      L.marker([p.lat, p.lng], { icon: iconoPromotor(COLOR_EST[p.estado] || '#94A3B8') })
+        .bindPopup('<b>' + p.nombre + '</b><br><small>' + (TXT_EST[p.estado] || p.estado) +
+                   (p.zona ? ' · ' + p.zona : '') + '</small><br><small>Último reporte: ' + p.hace + '</small>')
+        .addTo(capaPromotores);
+    });
+  }
+
+  function renderPromotoresLista(lista) {
+    const cont = document.getElementById('listaPromotores');
+    cont.innerHTML = '';
+    if (!lista.length) {
+      cont.innerHTML = '<div class="vacio">No hay promotores activos registrados</div>';
+      document.getElementById('cntProm').textContent = 0;
+      return;
+    }
+    let sinUbicar = 0;
+    lista.forEach(p => {
+      if (!p.ubicado) sinUbicar++;
+      const div = document.createElement('div');
+      div.className = 'prom-item';
+      div.dataset.lat = p.lat; div.dataset.lng = p.lng; div.dataset.nombre = p.nombre;
+      div.onclick = function () { centrarPromotor(this); };
+      const chip = p.ubicado ? '' : '<span class="chip-sin-ubicar">Sin ubicación</span>';
+      const desc = p.ubicado ? (TXT_EST[p.estado] || p.estado) : 'Aún no comparte GPS';
+      div.innerHTML =
+        '<div class="prom-top"><span class="prom-dot est-' + p.estado + '"></span>' +
+        '<span class="prom-nombre"></span>' + chip + '</div>' +
+        '<div class="prom-meta"><div>' + desc + '</div>' +
+        '<div>Zona: ' + (p.zona || '—') + '</div>' +
+        '<div>Último reporte: ' + p.hace + '</div></div>';
+      div.querySelector('.prom-nombre').textContent = p.nombre;
+      cont.appendChild(div);
+    });
+    if (sinUbicar > 0) {
+      const aviso = document.createElement('div');
+      aviso.className = 'aviso-sin-ubicar';
+      aviso.innerHTML = '⚠ ' + sinUbicar + ' promotor(es) activos aún no comparten su ubicación GPS. ' +
+                        'Aparecen en la lista pero no en el mapa hasta su primer reporte.';
+      cont.appendChild(aviso);
+    }
+    document.getElementById('cntProm').textContent = lista.length;
+  }
+
+  function centrarPromotor(el) {
+    const lat = parseFloat(el.dataset.lat), lng = parseFloat(el.dataset.lng);
+    if (isNaN(lat) || isNaN(lng)) return;
+    if (!promotoresVisibles) cambiarTab('promotores');
+    map.setView([lat, lng], 15, { animate: true });
+  }
+
+  renderPromotoresMapa(leerPromotoresIniciales());
+
+  function actualizarPromotores() {
+    fetch('/ubicacion/promotores')
+      .then(r => r.ok ? r.json() : Promise.reject())
+      .then(lista => { renderPromotoresMapa(lista); renderPromotoresLista(lista); })
+      .catch(() => {});
+  }
+  setInterval(actualizarPromotores, 30000);
+
+  // ════ PESTAÑAS ════
+  function cambiarTab(cual) {
+    promotoresVisibles = (cual === 'promotores');
+    document.getElementById('tabColegios').classList.toggle('active', !promotoresVisibles);
+    document.getElementById('tabPromotores').classList.toggle('active', promotoresVisibles);
+    document.getElementById('listaColegios').style.display    = promotoresVisibles ? 'none' : '';
+    document.getElementById('listaPromotores').style.display  = promotoresVisibles ? '' : 'none';
+    document.getElementById('filtrosColegios').style.display  = promotoresVisibles ? 'none' : '';
+    document.getElementById('leyendaColegios').style.display  = promotoresVisibles ? 'none' : '';
+    document.getElementById('leyendaPromotores').style.display = promotoresVisibles ? '' : 'none';
+    // los pins de promotores se superponen al mapa de colegios
+    if (promotoresVisibles) { capaPromotores.addTo(map); actualizarPromotores(); }
+    else { map.removeLayer(capaPromotores); }
+  }
+</script>
+</body>
+</html>
