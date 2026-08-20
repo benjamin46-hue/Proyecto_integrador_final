@@ -59,16 +59,18 @@ Java Development Kit (JDK) 17 o superior.
 
 Base de datos relacional (MySQL/PostgreSQL) configurada.
 
-asos
-Clonar el repositorio:
+PASOS:
 
+Clonar el repositorio:
 Bash
 git clone <URL_DEL_REPOSITORIO>
 cd Proyecto_integrador_final
+
 Configurar la base de datos:
 Ajusta las credenciales de conexión en src/main/resources/application.properties:
 
 Properties
+
 spring.datasource.url=jdbc:mysql://localhost:3306/nombre_base_datos
 spring.datasource.username=tu_usuario
 spring.datasource.password=tu_contrasena
@@ -78,9 +80,9 @@ Ejecutar la aplicación:
 En sistemas Unix/Linux/macOS:
 
 Bash
+
 ./mvnw spring-boot:run
 
 En Windows:
 
-DOS
 mvnw.cmd spring-boot:run
